@@ -3,57 +3,41 @@ package com.pixie.android.ui
 import android.content.res.Configuration
 import android.view.KeyEvent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import kotlin.math.min
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.pixie.android.input.DualModeInputAdapter
-import com.pixie.android.input.FloatingAdjustableDeck
+import com.pixie.android.input.InputPreference
 import com.pixie.android.input.InputSourceType
 import com.pixie.android.render.AndroidCanvasRenderer
 import com.pixie.engine.core.PixieEngine
 import com.pixie.engine.core.ports.HapticPort
+import kotlin.math.min
 
 data class PortraitBreakpoint(val maxWidth: Dp, val layout: PixieScreenLayout)
 data class LandscapeBreakpoint(val maxHeight: Dp, val layout: PixieScreenLayout)
@@ -71,6 +55,8 @@ class PixieGame(val engine: PixieEngine) {
     private val landscapeBreakpoints = mutableListOf<LandscapeBreakpoint>()
     private var overlaysContent: (@Composable () -> Unit)? = null
     private val canvasOverlays = mutableListOf<@Composable BoxScope.() -> Unit>()
+    private var isTuneInspectorEnabled: Boolean = false
+    private var tunePixelsGapCallback: ((Int) -> Unit)? = null
 
     private var tapHandler: ((Offset) -> Unit)? = null
     private var dragDeltaHandler: ((Float, Float) -> Unit)? = null
@@ -87,8 +73,28 @@ class PixieGame(val engine: PixieEngine) {
         this.hapticPort = hapticPort
     }
 
+    /**
+     * Binds both input and haptic adapters from a managed [PixieGameSession].
+     */
+    fun session(session: PixieGameSession<*>) = apply {
+        this.inputAdapter = session.inputAdapter
+        this.hapticPort = session.hapticAdapter
+    }
+
     fun renderer(renderer: AndroidCanvasRenderer) = apply {
         this.renderer = renderer
+    }
+
+    /**
+     * Enables an optional runtime Tune & Inspector sheet for toggling docked-vs-floating
+     * controls, pixel-grid rendering, and input routing.
+     */
+    fun tuneInspector(
+        enabled: Boolean = true,
+        onPixelsGapChanged: ((Int) -> Unit)? = null
+    ) = apply {
+        this.isTuneInspectorEnabled = enabled
+        this.tunePixelsGapCallback = onPixelsGapChanged
     }
 
     /**
@@ -182,49 +188,6 @@ class PixieGame(val engine: PixieEngine) {
     @Composable
     fun Render(modifier: Modifier = Modifier) {
         Render(modifier = modifier) { canvasModifier ->
-            var finalModifier = canvasModifier
-            if (tapHandler != null) {
-                finalModifier = finalModifier.pointerInput(tapHandler) {
-                    detectTapGestures(
-                        onPress = { offset ->
-                            tapHandler?.invoke(offset)
-                        }
-                    )
-                }
-            }
-            if (dragDeltaHandler != null || dragRawHandler != null ||
-                virtualDragDeltaHandler != null || virtualDragStartHandler != null
-            ) {
-                finalModifier = finalModifier.pointerInput(
-                    dragDeltaHandler, dragRawHandler, virtualDragDeltaHandler, virtualDragStartHandler
-                ) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            virtualDragStartHandler?.let { startHandler ->
-                                val scaleX = size.width / engine.virtualResolution.width.toFloat()
-                                val scaleY = size.height / engine.virtualResolution.height.toFloat()
-                                val scale = min(scaleX, scaleY).coerceAtLeast(0.001f)
-                                val offsetX = (size.width - engine.virtualResolution.width * scale) * 0.5f
-                                val offsetY = (size.height - engine.virtualResolution.height * scale) * 0.5f
-                                val virtualX = (offset.x - offsetX) / scale
-                                val virtualY = (offset.y - offsetY) / scale
-                                startHandler(virtualX, virtualY)
-                            }
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            dragDeltaHandler?.invoke(dragAmount.x, dragAmount.y)
-                            dragRawHandler?.invoke(change, dragAmount)
-                            virtualDragDeltaHandler?.let { handler ->
-                                val scaleX = size.width / engine.virtualResolution.width.toFloat()
-                                val scaleY = size.height / engine.virtualResolution.height.toFloat()
-                                val scale = min(scaleX, scaleY).coerceAtLeast(0.001f)
-                                handler(dragAmount.x / scale, dragAmount.y / scale)
-                            }
-                        }
-                    )
-                }
-            }
             PixieGameCanvas(
                 engine = engine,
                 renderer = renderer ?: remember(engine) {
@@ -234,10 +197,56 @@ class PixieGame(val engine: PixieEngine) {
                     )
                 },
                 inputAdapter = inputAdapter,
-                modifier = finalModifier,
+                modifier = attachCanvasGestures(canvasModifier),
                 onFrameTick = frameTickHandler
             )
         }
+    }
+
+    private fun attachCanvasGestures(baseModifier: Modifier): Modifier {
+        var result = baseModifier
+        if (tapHandler != null) {
+            result = result.pointerInput(tapHandler) {
+                detectTapGestures(onPress = { offset -> tapHandler?.invoke(offset) })
+            }
+        }
+        val hasDragHandlers = dragDeltaHandler != null || dragRawHandler != null ||
+            virtualDragDeltaHandler != null || virtualDragStartHandler != null
+        if (hasDragHandlers) {
+            result = result.pointerInput(
+                dragDeltaHandler, dragRawHandler, virtualDragDeltaHandler, virtualDragStartHandler
+            ) {
+                detectDragGestures(
+                    onDragStart = { offset -> dispatchVirtualDragStart(size, offset) },
+                    onDrag = { change, dragAmount -> dispatchDrag(size, change, dragAmount) }
+                )
+            }
+        }
+        return result
+    }
+
+    private fun dispatchVirtualDragStart(canvasSize: IntSize, offset: Offset) {
+        val startHandler = virtualDragStartHandler ?: return
+        val scale = computeLetterboxScale(canvasSize)
+        val offsetX = (canvasSize.width - engine.virtualResolution.width * scale) * 0.5f
+        val offsetY = (canvasSize.height - engine.virtualResolution.height * scale) * 0.5f
+        startHandler((offset.x - offsetX) / scale, (offset.y - offsetY) / scale)
+    }
+
+    private fun dispatchDrag(canvasSize: IntSize, change: PointerInputChange, dragAmount: Offset) {
+        change.consume()
+        dragDeltaHandler?.invoke(dragAmount.x, dragAmount.y)
+        dragRawHandler?.invoke(change, dragAmount)
+        virtualDragDeltaHandler?.let { handler ->
+            val scale = computeLetterboxScale(canvasSize)
+            handler(dragAmount.x / scale, dragAmount.y / scale)
+        }
+    }
+
+    private fun computeLetterboxScale(canvasSize: IntSize): Float {
+        val scaleX = canvasSize.width / engine.virtualResolution.width.toFloat()
+        val scaleY = canvasSize.height / engine.virtualResolution.height.toFloat()
+        return min(scaleX, scaleY).coerceAtLeast(0.001f)
     }
 
     /**
@@ -277,6 +286,19 @@ class PixieGame(val engine: PixieEngine) {
     internal fun getFrameTickHandler(): ((Float) -> Unit)? = frameTickHandler
     internal fun getCanvasOverlays(): List<@Composable BoxScope.() -> Unit> = canvasOverlays
     internal fun getOverlaysContent(): (@Composable () -> Unit)? = overlaysContent
+    internal fun isTuneInspectorEnabled(): Boolean = isTuneInspectorEnabled
+
+    internal fun resolveShowFloatingControls(
+        activeLayout: PixieScreenLayout,
+        userFloatingEnabled: Boolean
+    ): Boolean {
+        if (activeLayout.floatingButtons.isEmpty()) return false
+        val hasDockedControls = activeLayout.bottomDeck != null ||
+            activeLayout.bottomOverlayDeck != null ||
+            activeLayout.leftWing != null ||
+            activeLayout.rightWing != null
+        return userFloatingEnabled || !hasDockedControls
+    }
 
     /**
      * Resolves the active layout based on current orientation and screen dimensions,
@@ -289,19 +311,17 @@ class PixieGame(val engine: PixieEngine) {
     ) {
         val configuration = LocalConfiguration.current
         val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val screenWidthDp = configuration.screenWidthDp.dp
-        val screenHeightDp = configuration.screenHeightDp.dp
-
-        // Resolve active layout matching orientation and breakpoint thresholds
-        val activeLayout = remember(isLandscape, screenWidthDp, screenHeightDp) {
-            resolveActiveLayout(isLandscape, screenWidthDp, screenHeightDp)
+        val activeLayout = remember(isLandscape, configuration.screenWidthDp, configuration.screenHeightDp) {
+            resolveActiveLayout(isLandscape, configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
         }
+        var useFloatingControls by remember { mutableStateOf(false) }
+        var pixelsGapState by remember(engine) { mutableIntStateOf(engine.pixelsGap) }
+        var inputPreference by remember { mutableStateOf(InputPreference.HYBRID_AUTO) }
+        var showTuneSheet by remember { mutableStateOf(false) }
 
+        val showFloatingControls = resolveShowFloatingControls(activeLayout, useFloatingControls)
         val focusRequester = remember { FocusRequester() }
-
-        LaunchedEffect(Unit) {
-            focusRequester.requestFocus()
-        }
+        LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
         Box(
             modifier = modifier
@@ -309,187 +329,123 @@ class PixieGame(val engine: PixieEngine) {
                 .background(Color(0xFF070A0F))
                 .focusRequester(focusRequester)
                 .focusable()
-                .onPreviewKeyEvent { keyEvent ->
-                    inputAdapter?.let { adapter ->
-                        val nativeEvent = keyEvent.nativeKeyEvent
-                        val isDown = nativeEvent.action == KeyEvent.ACTION_DOWN
-                        adapter.handlePhysicalKeyEvent(nativeEvent.keyCode, isDown)
-                    } ?: false
-                }
+                .onPreviewKeyEvent { handleHardwareKeyEvent(it.nativeKeyEvent, inputPreference) }
         ) {
-            val hasLateralWings = activeLayout.leftWing != null || activeLayout.rightWing != null
+            RenderActiveLayout(activeLayout, showFloatingControls, gameCanvas)
 
-            if (hasLateralWings) {
-                // ================= LATERAL WINGS ARCHITECTURE =================
-                // 0px wasted vertically! Left/Right wings absorb HUD and buttons.
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Left Control & HUD Wing
-                    activeLayout.leftWing?.invoke()
+            PixieCornerStatusRow(
+                inputSource = inputAdapter?.activeInputSource ?: InputSourceType.TOUCH,
+                showTuneButton = isTuneInspectorEnabled,
+                onOpenTune = {
+                    pixelsGapState = engine.pixelsGap
+                    showTuneSheet = true
+                },
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
 
-                    // Center Safe Playfield
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Docked Top Status Bar (if any configured for this layout)
-                        activeLayout.topStatusBar?.invoke()
+            RenderTuneInspectorIfVisible(
+                visible = isTuneInspectorEnabled && showTuneSheet,
+                hasFloatingControls = activeLayout.floatingButtons.isNotEmpty(),
+                showFloatingControls = showFloatingControls,
+                onUseFloatingControlsChange = { useFloatingControls = it },
+                pixelsGap = pixelsGapState,
+                onPixelsGapChange = { nextGap ->
+                    pixelsGapState = nextGap
+                    engine.pixelsGap = nextGap
+                    renderer?.pixelsGap = nextGap
+                    tunePixelsGapCallback?.invoke(nextGap)
+                },
+                inputPreference = inputPreference,
+                onInputPreferenceChange = { inputPreference = it },
+                onDismiss = { showTuneSheet = false }
+            )
+        }
+    }
 
-                        // Center Playfield constrained to virtual resolution aspect ratio
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(
-                                    engine.virtualResolution.width.toFloat() /
-                                            engine.virtualResolution.height.toFloat()
-                                )
-                                .border(1.dp, Color(0x2200E5FF), RoundedCornerShape(6.dp))
-                                .clip(RoundedCornerShape(6.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            gameCanvas(Modifier.fillMaxSize())
+    @Composable
+    private fun RenderTuneInspectorIfVisible(
+        visible: Boolean,
+        hasFloatingControls: Boolean,
+        showFloatingControls: Boolean,
+        onUseFloatingControlsChange: (Boolean) -> Unit,
+        pixelsGap: Int,
+        onPixelsGapChange: (Int) -> Unit,
+        inputPreference: InputPreference,
+        onInputPreferenceChange: (InputPreference) -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        if (!visible) return
+        PixieTuneInspectorDialog(
+            hasFloatingControls = hasFloatingControls,
+            useFloatingControls = showFloatingControls,
+            onUseFloatingControlsChange = onUseFloatingControlsChange,
+            pixelsGap = pixelsGap,
+            onPixelsGapChange = onPixelsGapChange,
+            hasInputAdapter = inputAdapter != null,
+            inputPreference = inputPreference,
+            onInputPreferenceChange = onInputPreferenceChange,
+            virtualResolutionText = "${engine.virtualResolution.width}x${engine.virtualResolution.height}",
+            layerCount = engine.layerStack.allLayers().size,
+            activeInputSource = inputAdapter?.activeInputSource ?: InputSourceType.TOUCH,
+            onDismiss = onDismiss
+        )
+    }
 
-                            // In-game Canvas overlays
-                            canvasOverlays.forEach { overlay ->
-                                overlay()
-                            }
-
-                            // Overlays inside game canvas
-                            activeLayout.topOverlayStatusBar?.let { topOverlay ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .align(Alignment.TopCenter)
-                                ) {
-                                    topOverlay()
-                                }
-                            }
-                            activeLayout.bottomOverlayDeck?.let { bottomOverlay ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .align(Alignment.BottomCenter)
-                                ) {
-                                    bottomOverlay()
-                                }
-                            }
-
-                            if (activeLayout.floatingButtons.isNotEmpty()) {
-                                FloatingAdjustableDeck(buttons = activeLayout.floatingButtons)
-                            }
-
-                            overlaysContent?.invoke()
-                        }
-
-                        // Docked Bottom Deck (if any configured)
-                        activeLayout.bottomDeck?.invoke()
-                    }
-
-                    // Right Control & HUD Wing
-                    activeLayout.rightWing?.invoke()
-                }
-            } else {
-                // ================= COLUMN DOCKED ARCHITECTURE =================
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                ) {
-                    // Docked Top Status Bar
-                    activeLayout.topStatusBar?.invoke()
-
-                    // Center Playfield Box
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        gameCanvas(Modifier.fillMaxSize())
-
-                        // In-game Canvas overlays
-                        canvasOverlays.forEach { overlay ->
-                            overlay()
-                        }
-
-                        // Overlay bars over canvas
-                        activeLayout.topOverlayStatusBar?.let { topOverlay ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.TopCenter)
-                            ) {
-                                topOverlay()
-                            }
-                        }
-                        activeLayout.bottomOverlayDeck?.let { bottomOverlay ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.BottomCenter)
-                            ) {
-                                bottomOverlay()
-                            }
-                        }
-
-                        if (activeLayout.floatingButtons.isNotEmpty()) {
-                            FloatingAdjustableDeck(buttons = activeLayout.floatingButtons)
-                        }
-
-                        overlaysContent?.invoke()
-                    }
-
-                    // Docked Bottom Deck
-                    activeLayout.bottomDeck?.invoke()
-                }
-            }
-
-            // ================= ACTIVE INPUT BADGE =================
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .safeDrawingPadding()
-                    .padding(end = 8.dp, bottom = 8.dp),
-                shape = CircleShape,
-                color = Color(0xD910141C),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x3300E5FF))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val inputSource = inputAdapter?.activeInputSource ?: InputSourceType.TOUCH
-                    Icon(
-                        imageVector = when (inputSource) {
-                            InputSourceType.TOUCH -> Icons.Default.TouchApp
-                            InputSourceType.GAMEPAD -> Icons.Default.Gamepad
-                            InputSourceType.KEYBOARD -> Icons.Default.Keyboard
-                        },
-                        contentDescription = "Active Input Device",
-                        tint = Color(0xFF00E5FF),
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Text(
-                        text = when (inputSource) {
-                            InputSourceType.TOUCH -> "TOUCH"
-                            InputSourceType.GAMEPAD -> "GAMEPAD"
-                            InputSourceType.KEYBOARD -> "KEYS"
-                        },
-                        color = Color(0xFFE0F7FA),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
+    @Composable
+    private fun PixieCornerStatusRow(
+        inputSource: InputSourceType,
+        showTuneButton: Boolean,
+        onOpenTune: () -> Unit,
+        modifier: Modifier = Modifier
+    ) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            PixieInputSourceBadge(inputSource = inputSource)
+            if (showTuneButton) {
+                PixieTuneTriggerButton(onClick = onOpenTune)
             }
         }
+    }
+
+    @Composable
+    private fun RenderActiveLayout(
+        activeLayout: PixieScreenLayout,
+        showFloatingControls: Boolean,
+        gameCanvas: @Composable (canvasModifier: Modifier) -> Unit
+    ) {
+        val hasLateralWings = activeLayout.leftWing != null || activeLayout.rightWing != null
+        if (hasLateralWings) {
+            val aspectRatio = engine.virtualResolution.width.toFloat() /
+                engine.virtualResolution.height.toFloat()
+            PixieWingedLayout(
+                activeLayout = activeLayout,
+                virtualAspectRatio = aspectRatio,
+                canvasOverlays = canvasOverlays,
+                overlaysContent = overlaysContent,
+                showFloatingControls = showFloatingControls,
+                gameCanvas = gameCanvas
+            )
+        } else {
+            PixieColumnLayout(
+                activeLayout = activeLayout,
+                canvasOverlays = canvasOverlays,
+                overlaysContent = overlaysContent,
+                showFloatingControls = showFloatingControls,
+                gameCanvas = gameCanvas
+            )
+        }
+    }
+
+    private fun handleHardwareKeyEvent(
+        nativeEvent: KeyEvent,
+        inputPreference: InputPreference
+    ): Boolean {
+        if (inputPreference == InputPreference.TOUCH_ONLY) return false
+        val adapter = inputAdapter ?: return false
+        val isDown = nativeEvent.action == KeyEvent.ACTION_DOWN
+        return adapter.handlePhysicalKeyEvent(nativeEvent.keyCode, isDown)
     }
 }

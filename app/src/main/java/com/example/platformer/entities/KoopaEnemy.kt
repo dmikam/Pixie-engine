@@ -3,14 +3,11 @@ package com.example.platformer.entities
 import com.pixie.engine.core.camera.PixieCamera
 import com.pixie.engine.core.context.GameContext
 import com.pixie.engine.core.entity.PixieObject
-import com.pixie.engine.core.entity.PixiePlayer
 import com.pixie.engine.core.math.Vec2
 import com.pixie.engine.core.platformer.InteractiveBlockController
 import com.pixie.engine.core.platformer.PlatformerEnemy
 import com.pixie.engine.core.platformer.PlatformerEnemyState
 import com.pixie.engine.core.ports.RenderBatchPort
-import com.pixie.engine.core.sprite.AnimationFrame
-import com.pixie.engine.core.sprite.AnimationSequence
 import com.pixie.engine.core.sprite.PixelSprite
 import com.pixie.engine.core.tilemap.TileType
 import com.pixie.engine.core.tilemap.TilemapChunkLayer
@@ -56,21 +53,14 @@ open class KoopaEnemy(
     initialClasses = initialClasses + setOf("koopa", "turtle_enemy", "shell_enemy")
 ) {
 
-    var lastKicker: PixieObject? = null
-    var kickSafetyTimer: Float = 0f
-    var enemiesDefeatedByShell: Int = 0
-
-    private var lastContext: GameContext? = null
-
-    var onEnemyDefeatedByShell: ((enemy: PlatformerEnemy, points: Long) -> Unit)? = null
     var onBrickShatteredByShell: ((col: Int, row: Int) -> Unit)? = null
 
     init {
-        setAnimation(ANIM_WALK, WALK_ANIMATION)
-        setAnimation(ANIM_SHELL_IDLE, SHELL_IDLE_ANIMATION)
-        setAnimation(ANIM_SHELL_SLIDE, SHELL_SLIDE_ANIMATION)
-        setAnimation(ANIM_DEFEATED_FALL, DEFEATED_FALL_ANIMATION)
-        playAnimation(ANIM_WALK)
+        setAnimation(KoopaEnemySprites.ANIM_WALK, KoopaEnemySprites.WALK_ANIMATION)
+        setAnimation(KoopaEnemySprites.ANIM_SHELL_IDLE, KoopaEnemySprites.SHELL_IDLE_ANIMATION)
+        setAnimation(KoopaEnemySprites.ANIM_SHELL_SLIDE, KoopaEnemySprites.SHELL_SLIDE_ANIMATION)
+        setAnimation(KoopaEnemySprites.ANIM_DEFEATED_FALL, KoopaEnemySprites.DEFEATED_FALL_ANIMATION)
+        playAnimation(KoopaEnemySprites.ANIM_WALK)
 
         val previousBounce = onWallBounce
         onWallBounce = { col, row ->
@@ -87,7 +77,7 @@ open class KoopaEnemy(
                     size = Vec2(WALK_WIDTH, WALK_HEIGHT)
                     hitboxHeight = WALK_HEIGHT
                 }
-                playAnimation(ANIM_WALK)
+                playAnimation(KoopaEnemySprites.ANIM_WALK)
             }
             PlatformerEnemyState.SHELL_STATIONARY -> {
                 if (oldState == PlatformerEnemyState.PATROL) {
@@ -96,7 +86,7 @@ open class KoopaEnemy(
                     hitboxHeight = SHELL_HEIGHT
                 }
                 enemiesDefeatedByShell = 0
-                playAnimation(ANIM_SHELL_IDLE, resetTime = true)
+                playAnimation(KoopaEnemySprites.ANIM_SHELL_IDLE, resetTime = true)
             }
             PlatformerEnemyState.SHELL_SLIDING -> {
                 if (oldState == PlatformerEnemyState.PATROL) {
@@ -104,14 +94,14 @@ open class KoopaEnemy(
                     size = Vec2(SHELL_WIDTH, SHELL_HEIGHT)
                     hitboxHeight = SHELL_HEIGHT
                 }
-                playAnimation(ANIM_SHELL_SLIDE, resetTime = true)
+                playAnimation(KoopaEnemySprites.ANIM_SHELL_SLIDE, resetTime = true)
             }
             PlatformerEnemyState.DEFEATED_FALL -> {
                 if (oldState == PlatformerEnemyState.PATROL) {
                     size = Vec2(SHELL_WIDTH, SHELL_HEIGHT)
                     hitboxHeight = SHELL_HEIGHT
                 }
-                playAnimation(ANIM_DEFEATED_FALL, resetTime = true)
+                playAnimation(KoopaEnemySprites.ANIM_DEFEATED_FALL, resetTime = true)
             }
             else -> {}
         }
@@ -142,78 +132,6 @@ open class KoopaEnemy(
         onPlaySound?.invoke("stomp")
     }
 
-    override fun kickShell(kickDirection: Float, kicker: PixieObject?, context: GameContext?) {
-        if (!isAlive || state != PlatformerEnemyState.SHELL_STATIONARY) return
-        this.direction = if (kickDirection >= 0f) 1f else -1f
-        this.lastKicker = kicker
-        this.kickSafetyTimer = KICK_SAFETY_WINDOW
-        this.enemiesDefeatedByShell = 0
-        transitionTo(PlatformerEnemyState.SHELL_SLIDING)
-        context?.let { it.score += 400L }
-        onShellKicked?.invoke(this, this.direction)
-        onPlaySound?.invoke("kick")
-    }
-
-    override fun stopShell() {
-        if (state == PlatformerEnemyState.SHELL_SLIDING) {
-            transitionTo(PlatformerEnemyState.SHELL_STATIONARY)
-        }
-    }
-
-    override fun update(dt: Float, context: GameContext) {
-        lastContext = context
-        if (kickSafetyTimer > 0f) {
-            kickSafetyTimer -= dt
-        }
-        super.update(dt, context)
-    }
-
-    override fun onCollision(other: PixieObject, context: GameContext) {
-        if (!isAlive || isDefeated) return
-
-        when (other) {
-            is PixiePlayer -> handlePlayerContact(other, context)
-            is PlatformerEnemy -> handleEnemyContact(other, context)
-        }
-    }
-
-    private fun handlePlayerContact(player: PixiePlayer, context: GameContext) {
-        when (state) {
-            PlatformerEnemyState.SHELL_STATIONARY -> {
-                val kickDir = if (player.position.x <= position.x) 1f else -1f
-                kickShell(kickDir, kicker = player, context = context)
-            }
-            PlatformerEnemyState.SHELL_SLIDING -> {
-                if (kickSafetyTimer > 0f && player === lastKicker) {
-                    return
-                }
-                if (dealsContactDamage && player.isAlive && !player.isInvulnerable) {
-                    player.takeDamage(contactDamage, context)
-                }
-            }
-            PlatformerEnemyState.PATROL -> {
-                if (dealsContactDamage && player.isAlive && !player.isInvulnerable) {
-                    player.takeDamage(contactDamage, context)
-                }
-            }
-            else -> {}
-        }
-    }
-
-    fun handleEnemyContact(other: PlatformerEnemy, context: GameContext? = null) {
-        if (other === this || !other.isAlive || other.isDefeated) return
-
-        if (state == PlatformerEnemyState.SHELL_SLIDING) {
-            other.defeatWithFall(hitDirection = this.direction)
-            enemiesDefeatedByShell++
-            val points = calculateChainScore(enemiesDefeatedByShell)
-            val ctx = context ?: lastContext
-            ctx?.let { it.score += points }
-            onEnemyDefeatedByShell?.invoke(other, points)
-            onPlaySound?.invoke("kick")
-        }
-    }
-
     private fun handleWallBounce(col: Int, row: Int) {
         if (state != PlatformerEnemyState.SHELL_SLIDING) return
 
@@ -239,9 +157,9 @@ open class KoopaEnemy(
 
     override fun getCurrentSprite(): PixelSprite {
         val base = when (state) {
-            PlatformerEnemyState.SHELL_STATIONARY -> SHELL_IDLE_SPRITE
+            PlatformerEnemyState.SHELL_STATIONARY -> KoopaEnemySprites.SHELL_IDLE_SPRITE
             PlatformerEnemyState.SHELL_SLIDING -> super.getCurrentSprite()
-            PlatformerEnemyState.DEFEATED_FALL -> UPSIDE_DOWN_SHELL_SPRITE
+            PlatformerEnemyState.DEFEATED_FALL -> KoopaEnemySprites.UPSIDE_DOWN_SHELL_SPRITE
             else -> super.getCurrentSprite()
         }
         return if (state == PlatformerEnemyState.PATROL && direction > 0f) {
@@ -291,7 +209,7 @@ open class KoopaEnemy(
         this.blockController = controller
     }
 
-    fun onEnemyDefeated(listener: (PlatformerEnemy, Long) -> Unit): KoopaEnemy = apply {
+    override fun onEnemyDefeated(listener: (PlatformerEnemy, Long) -> Unit): KoopaEnemy = apply {
         this.onEnemyDefeatedByShell = listener
     }
 
@@ -305,202 +223,14 @@ open class KoopaEnemy(
         const val SHELL_WIDTH = 16f
         const val SHELL_HEIGHT = 16f
 
-        const val KICK_SAFETY_WINDOW = 0.25f
+        const val KICK_SAFETY_WINDOW = PlatformerEnemy.KICK_SAFETY_WINDOW
 
-        const val ANIM_WALK = "walk"
-        const val ANIM_SHELL_IDLE = "shell_idle"
-        const val ANIM_SHELL_SLIDE = "shell_slide"
-        const val ANIM_DEFEATED_FALL = "defeated_fall"
+        const val ANIM_WALK = KoopaEnemySprites.ANIM_WALK
+        const val ANIM_SHELL_IDLE = KoopaEnemySprites.ANIM_SHELL_IDLE
+        const val ANIM_SHELL_SLIDE = KoopaEnemySprites.ANIM_SHELL_SLIDE
+        const val ANIM_DEFEATED_FALL = KoopaEnemySprites.ANIM_DEFEATED_FALL
 
-        fun calculateChainScore(chainCount: Int): Long = when (chainCount) {
-            1 -> 500L
-            2 -> 800L
-            3 -> 1000L
-            4 -> 2000L
-            5 -> 4000L
-            6 -> 8000L
-            else -> 10000L
-        }
-
-        private val PALETTE = mapOf(
-            '.' to 0x00000000,
-            'G' to 0xFF00A800.toInt(), // NES Emerald Green Shell
-            'D' to 0xFF005800.toInt(), // Dark Green Shell Grooves
-            'Y' to 0xFFFCBC3C.toInt(), // Warm Yellow / Orange Skin & Feet
-            'W' to 0xFFFCFCFC.toInt(), // White Eye Sclera & Shell Rim
-            'K' to 0xFF000000.toInt()  // Black Pupils & Border
-        )
-
-        // 16x24 Walking Frame 1 (Facing Left)
-        val WALK_FRAME_1 = PixelSprite.fromAscii(
-            listOf(
-                "......YYYY......",
-                "....YYYYYYYY....",
-                "...YYWKKYYYY....",
-                "...YYWWKYYYY....",
-                "..YYYYYYYYYY....",
-                "..YYYYYYYY......",
-                "...YYYYYY.......",
-                "....YYYY.GG.....",
-                "...GGGGGGGGG....",
-                "..GGGGGGGGGGGG..",
-                ".GGDDGGDDGGGGW..",
-                ".GGDDGGDDGGGGW..",
-                "GGGGGGGGGGGGGW..",
-                "GGGGGGGGGGGGGW..",
-                "GGDDGGDDGGGGGW..",
-                "GGDDGGDDGGGGGW..",
-                ".WWWWWWWWWWWWW..",
-                "..YYYYYYYYYY....",
-                "...YYYYYYYY.....",
-                "....YY....YY....",
-                "....YY....YY....",
-                "...YYY...YYYY...",
-                "..YYYY..YYYYYY..",
-                "..YYYY..YYYYYY.."
-            ),
-            PALETTE
-        )
-
-        // 16x24 Walking Frame 2 (Stride Stance)
-        val WALK_FRAME_2 = PixelSprite.fromAscii(
-            listOf(
-                "......YYYY......",
-                "....YYYYYYYY....",
-                "...YYWKKYYYY....",
-                "...YYWWKYYYY....",
-                "..YYYYYYYYYY....",
-                "..YYYYYYYY......",
-                "...YYYYYY.......",
-                "....YYYY.GG.....",
-                "...GGGGGGGGG....",
-                "..GGGGGGGGGGGG..",
-                ".GGDDGGDDGGGGW..",
-                ".GGDDGGDDGGGGW..",
-                "GGGGGGGGGGGGGW..",
-                "GGGGGGGGGGGGGW..",
-                "GGDDGGDDGGGGGW..",
-                "GGDDGGDDGGGGGW..",
-                ".WWWWWWWWWWWWW..",
-                "..YYYYYYYYYY....",
-                "...YYYYYYYY.....",
-                "....YY....YY....",
-                "....YY....YY....",
-                "...YYYY...YYY...",
-                "..YYYYYY..YYYY..",
-                "..YYYYYY..YYYY.."
-            ),
-            PALETTE
-        )
-
-        // 16x16 Stationary Shell
-        val SHELL_IDLE_SPRITE = PixelSprite.fromAscii(
-            listOf(
-                "......GGGG......",
-                "....GGGGGGGG....",
-                "...GGGGGGGGGG...",
-                "..GGDDGGDDGGGG..",
-                "..GGDDGGDDGGGG..",
-                ".GGGGGGGGGGGGGW.",
-                ".GGGGGGGGGGGGGW.",
-                "GGDDGGDDGGGGGGW.",
-                "GGDDGGDDGGGGGGW.",
-                "GGGGGGGGGGGGGGW.",
-                ".GGDDGGDDGGGGW..",
-                ".GGDDGGDDGGGGW..",
-                "..WWWWWWWWWWWW..",
-                "...YYYYYYYYYY...",
-                "....YYYYYYYY....",
-                "......YYYY......"
-            ),
-            PALETTE
-        )
-
-        // 16x16 Sliding Shell Frame 2 (Angled Spin)
-        val SHELL_SLIDE_FRAME_2 = PixelSprite.fromAscii(
-            listOf(
-                ".....GGGGGG.....",
-                "...GGGGGGGGGG...",
-                "..GGGGGGGGGGGG..",
-                ".GGDDGGGGDDGGGG.",
-                ".GGDDGGGGDDGGGG.",
-                "GGGGGGGGGGGGGGGW",
-                "GGDDGGGGDDGGGGGW",
-                "GGDDGGGGDDGGGGGW",
-                "GGGGGGGGGGGGGGGW",
-                ".GGDDGGGGDDGGGW.",
-                ".GGDDGGGGDDGGGW.",
-                "..GGGGGGGGGGGG..",
-                "...WWWWWWWWWW...",
-                "....YYYYYYYY....",
-                ".....YYYYYY.....",
-                "......YYYY......"
-            ),
-            PALETTE
-        )
-
-        // 16x16 Sliding Shell Frame 3 (Flat Spin)
-        val SHELL_SLIDE_FRAME_3 = PixelSprite.fromAscii(
-            listOf(
-                "....GGGGGGGG....",
-                "..GGGGGGGGGGGG..",
-                ".GGGGGGGGGGGGGG.",
-                "GGDDGGDDDDGGDDGG",
-                "GGDDGGDDDDGGDDGG",
-                "GGGGGGGGGGGGGGGG",
-                "GGDDGGDDDDGGDDGG",
-                "GGDDGGDDDDGGDDGG",
-                "GGGGGGGGGGGGGGGG",
-                "GGDDGGDDDDGGDDGG",
-                "GGDDGGDDDDGGDDGG",
-                ".WWWWWWWWWWWWWW.",
-                "..YYYYYYYYYYYY..",
-                "...YYYYYYYYYY...",
-                "....YYYYYYYY....",
-                ".....YYYYYY....."
-            ),
-            PALETTE
-        )
-
-        val SHELL_SLIDE_FRAME_4 = SHELL_SLIDE_FRAME_2.flipHorizontal()
-
-        // 16x16 Upside Down Shell for Defeated Fall
-        val UPSIDE_DOWN_SHELL_SPRITE = SHELL_IDLE_SPRITE.flipVertical()
-
-        val WALK_ANIMATION = AnimationSequence(
-            name = ANIM_WALK,
-            frames = listOf(
-                AnimationFrame(WALK_FRAME_1, 0.2f),
-                AnimationFrame(WALK_FRAME_2, 0.2f)
-            )
-        )
-
-        val SHELL_IDLE_ANIMATION = AnimationSequence(
-            name = ANIM_SHELL_IDLE,
-            frames = listOf(
-                AnimationFrame(SHELL_IDLE_SPRITE, 1.0f)
-            ),
-            isLooping = true
-        )
-
-        val SHELL_SLIDE_ANIMATION = AnimationSequence(
-            name = ANIM_SHELL_SLIDE,
-            frames = listOf(
-                AnimationFrame(SHELL_IDLE_SPRITE, 0.06f),
-                AnimationFrame(SHELL_SLIDE_FRAME_2, 0.06f),
-                AnimationFrame(SHELL_SLIDE_FRAME_3, 0.06f),
-                AnimationFrame(SHELL_SLIDE_FRAME_4, 0.06f)
-            ),
-            isLooping = true
-        )
-
-        val DEFEATED_FALL_ANIMATION = AnimationSequence(
-            name = ANIM_DEFEATED_FALL,
-            frames = listOf(
-                AnimationFrame(UPSIDE_DOWN_SHELL_SPRITE, 1.0f)
-            ),
-            isLooping = false
-        )
+        fun calculateChainScore(chainCount: Int): Long = PlatformerEnemy.calculateChainScore(chainCount)
 
         fun spawn(
             col: Int,

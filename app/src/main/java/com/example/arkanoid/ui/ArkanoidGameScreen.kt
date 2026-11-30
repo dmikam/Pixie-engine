@@ -1,69 +1,47 @@
 package com.example.arkanoid.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.arkanoid.ArkanoidGameCoordinator
-import com.pixie.android.audio.AndroidSoundPoolAudioAdapter
-import com.pixie.android.haptic.AndroidHapticAdapter
-import com.pixie.android.input.DualModeInputAdapter
 import com.pixie.android.ui.PixieGame
+import com.pixie.android.ui.rememberPixieGameSession
 
 /**
- * Arkanoid Game Screen built with the PixieGame fluent builder DSL.
+ * Arkanoid Game Screen built with [rememberPixieGameSession] and the [PixieGame] fluent builder DSL.
  *
  * Responsively isolates Viewport and HUD across Portrait and Landscape:
  * - Portrait: Docked top HUD above game canvas + docked bottom flex arcade buttons.
  * - Landscape: 0px vertical space wasted! HUD is absorbed into lateral wings so the
  *   playscreen gets 100% of the screen height.
- *
- * Canvas gestures, frame ticks, and serve overlays are fully parameterized via fluent methods.
  */
 @Composable
 fun ArkanoidGameScreen(
     onExitToMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val audioAdapter = remember { AndroidSoundPoolAudioAdapter(context) }
-    val hapticAdapter = remember { AndroidHapticAdapter(context) }
-    val inputAdapter = remember { DualModeInputAdapter() }
-
-    val coordinator = remember {
+    val session = rememberPixieGameSession(
+        engine = { it.engine },
+        isGameplayActive = { coord ->
+            val current = coord.uiState.value
+            !current.isPaused && !current.isGameOver && !current.isVictory
+        },
+        onPause = { it.togglePause() },
+        onExitToMenu = onExitToMenu
+    ) { audio, haptic, input ->
         ArkanoidGameCoordinator(
-            audioPort = audioAdapter,
-            hapticPort = hapticAdapter,
-            inputPort = inputAdapter
-        ).apply {
-            engine.start()
-        }
+            audioPort = audio,
+            hapticPort = haptic,
+            inputPort = input
+        )
     }
-
+    val coordinator = session.coordinator
+    val inputAdapter = session.inputAdapter
     val state by coordinator.uiState.collectAsState()
 
-    DisposableEffect(coordinator) {
-        onDispose {
-            coordinator.engine.stop()
-            audioAdapter.release()
-            inputAdapter.reset()
-        }
-    }
-
-    BackHandler {
-        if (!state.isPaused && !state.isGameOver && !state.isVictory) {
-            coordinator.togglePause()
-        } else {
-            onExitToMenu()
-        }
-    }
-
-    // Arcade Button configurations
     val steerLeftBtn = remember { ArkanoidControls.createSteerLeftButton(inputAdapter) }
     val steerRightBtn = remember { ArkanoidControls.createSteerRightButton(inputAdapter) }
     val actionBtn = ArkanoidControls.createActionButton(state, inputAdapter)
@@ -72,10 +50,8 @@ fun ArkanoidGameScreen(
         ArkanoidControls.createFloatingButtons(steerLeftBtn, actionBtn, steerRightBtn)
     }
 
-    // Fluent PixieGame assembly
     PixieGame(coordinator.engine)
-        .input(inputAdapter)
-        .haptic(hapticAdapter)
+        .session(session)
         .onTap { coordinator.onActionTriggered() }
         .onDragDelta { dx, _ -> coordinator.movePaddleByDelta(dx * 0.45f) }
         .onFrameTick { dt -> coordinator.update(dt) }
@@ -84,7 +60,6 @@ fun ArkanoidGameScreen(
                 ArkanoidServeHintOverlay()
             }
         }
-        // ---------- PORTRAIT LAYOUT ----------
         .portrait(maxWidth = 600.dp) {
             arcadeCabinet(
                 topBar = {
@@ -98,7 +73,6 @@ fun ArkanoidGameScreen(
                 floatingButtons = floatingBtns
             )
         }
-        // ---------- LANDSCAPE LAYOUT ----------
         .landscape(maxHeight = 600.dp) {
             splitWings(
                 leftWing = {
@@ -119,14 +93,16 @@ fun ArkanoidGameScreen(
                 floatingButtons = floatingBtns
             )
         }
-        // ---------- MODAL OVERLAYS ----------
         .overlays {
             ArkanoidModals(
                 state = state,
                 coordinator = coordinator,
+                isSoundEnabled = session.isSoundEnabled,
+                isHapticEnabled = session.isHapticEnabled,
+                onToggleSound = { session.setSoundEnabled(it) },
+                onToggleHaptic = { session.setHapticEnabled(it) },
                 onExitToMenu = onExitToMenu
             )
         }
-        // ---------- RENDER CANVAS & LAYOUT ----------
         .Render(modifier = modifier)
 }

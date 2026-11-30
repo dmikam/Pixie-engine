@@ -63,7 +63,7 @@ The repository demonstrates the engine across distinct 2D paradigms:
 - **[Dinorun](roadmap.md#1--dinorun-horizontal-endless-scroller--closed)**: Horizontal endless runner featuring 5-layer parallax, procedural chunk generation, and real-time color recovery.
 - **[Raptor](roadmap.md#2--raptor-vertical-arcade-scroller--closed)**: Vertical top-down combat shmup featuring high-density bullet pools, homing missiles, procedural particle explosions, ground destructibles, and multi-stage boss encounters.
 - **[Arkanoid](roadmap.md#3--arkanoid-fixed-screen-brick-breaker--closed)**: Fixed-screen brick breaker featuring continuous collision detection (CCD), destructible matrix layer, bounce angle physics, and falling power capsules.
-- **[Super Pixie](roadmap.md#4--super-pixie-classic-nes-2d-platformer--next-up)**: Classic NES 2D platformer with momentum running, head-bonk '?' blocks, breakable bricks, enemy stomping, and Chip 'n Dale crate throwing *(In Progress - v0.7)*.
+- **[Super Pixie](roadmap.md#4--super-pixie-classic-nes-2d-platformer--closed)**: Classic NES 2D platformer with momentum running, head-bonk '?' blocks, breakable bricks, enemy stomping, and Chip 'n Dale crate throwing *(CLOSED / Complete - v0.7.0)*.
 
 ---
 

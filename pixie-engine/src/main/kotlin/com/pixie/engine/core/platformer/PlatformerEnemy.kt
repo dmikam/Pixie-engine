@@ -6,29 +6,7 @@ import com.pixie.engine.core.entity.PixieObject
 import com.pixie.engine.core.entity.PixiePlayer
 import com.pixie.engine.core.math.RectF
 import com.pixie.engine.core.math.Vec2
-import com.pixie.engine.core.tilemap.CollisionContactSide
 import com.pixie.engine.core.tilemap.TilemapChunkLayer
-import com.pixie.engine.core.tilemap.TilemapCollisionQuery
-
-/**
- * State lifecycle machine for classic NES platformer enemies (Goombas, Koopas, beetles, etc.).
- */
-enum class PlatformerEnemyState {
-    /** Autonomous horizontal patrol on the floor, bouncing off walls and ledges. */
-    PATROL,
-
-    /** Flattened/squashed from a vertical player stomp; counting down until despawn. */
-    STOMPED,
-
-    /** Retracted into an idle, stationary shell waiting to be kicked or picked up. */
-    SHELL_STATIONARY,
-
-    /** Fast sliding shell moving across terrain, rebounding off walls and defeating obstacles. */
-    SHELL_SLIDING,
-
-    /** Defeated via projectile, star power, or shell hit; upside-down hop falling off-screen. */
-    DEFEATED_FALL
-}
 
 /**
  * Core platformer enemy entity for the Pixie Engine.
@@ -66,12 +44,18 @@ open class PlatformerEnemy(
     contactDamage = contactDamage,
     initialClasses = initialClasses + setOf("platformer_enemy"),
     initialGroups = initialGroups
-) {
+), Stompable, ShellKickable {
     var isGrounded: Boolean = false
         internal set
 
     var stompedTimer: Float = 0f
         internal set
+
+    var shellKickScoreAward: Long = DEFAULT_SHELL_KICK_SCORE_AWARD
+    override var lastKicker: Any? = null
+    override var kickSafetyTimer: Float = 0f
+    var enemiesDefeatedByShell: Int = 0
+    protected var lastContext: GameContext? = null
 
     var hitboxOffsetX: Float = 0f
     var hitboxOffsetY: Float = 0f
@@ -84,6 +68,7 @@ open class PlatformerEnemy(
     var onWallBounce: ((col: Int, row: Int) -> Unit)? = null
     var onStompedListener: ((PlatformerEnemy) -> Unit)? = null
     var onShellKicked: ((PlatformerEnemy, Float) -> Unit)? = null
+    var onEnemyDefeatedByShell: ((enemy: PlatformerEnemy, points: Long) -> Unit)? = null
     var onPlaySound: ((String) -> Unit)? = null
 
     val effectiveHitbox: RectF
@@ -97,11 +82,11 @@ open class PlatformerEnemy(
     val isPatrolling: Boolean get() = state == PlatformerEnemyState.PATROL
     val isStomped: Boolean get() = state == PlatformerEnemyState.STOMPED
     val isShellStationary: Boolean get() = state == PlatformerEnemyState.SHELL_STATIONARY
-    val isShellSliding: Boolean get() = state == PlatformerEnemyState.SHELL_SLIDING
+    override val isShellSliding: Boolean get() = state == PlatformerEnemyState.SHELL_SLIDING
     val isDefeatedFall: Boolean get() = state == PlatformerEnemyState.DEFEATED_FALL
 
     val isHazardToEnemies: Boolean get() = state == PlatformerEnemyState.SHELL_SLIDING
-    val canBeKicked: Boolean get() = state == PlatformerEnemyState.SHELL_STATIONARY
+    override val canBeKicked: Boolean get() = state == PlatformerEnemyState.SHELL_STATIONARY
     val dealsContactDamage: Boolean
         get() = isAlive && !isDefeated && (state == PlatformerEnemyState.PATROL || state == PlatformerEnemyState.SHELL_SLIDING)
 
@@ -170,6 +155,14 @@ open class PlatformerEnemy(
         this.onShellKicked = listener
     }
 
+    fun withShellKickScoreAward(points: Long): PlatformerEnemy = apply {
+        this.shellKickScoreAward = points
+    }
+
+    open fun onEnemyDefeated(listener: (PlatformerEnemy, Long) -> Unit): PlatformerEnemy = apply {
+        this.onEnemyDefeatedByShell = listener
+    }
+
     fun onPlaySound(listener: (String) -> Unit): PlatformerEnemy = apply {
         this.onPlaySound = listener
     }
@@ -228,7 +221,7 @@ open class PlatformerEnemy(
     /**
      * Invoked when a player lands directly on top of this enemy.
      */
-    open fun onStomped(stompSource: PixieObject? = null, context: GameContext? = null) {
+    override fun onStomped(stompSource: PixieObject?, context: GameContext?) {
         if (!isAlive || isDefeated) return
 
         when (state) {
@@ -242,7 +235,6 @@ open class PlatformerEnemy(
                 transitionTo(PlatformerEnemyState.SHELL_STATIONARY)
             }
             PlatformerEnemyState.SHELL_STATIONARY -> {
-                // Stomping stationary shell kicks it away in player's forward direction
                 val kickDir = stompSource?.let { if (it.position.x <= position.x) 1f else -1f } ?: direction
                 kickShell(kickDir, stompSource, context)
             }
@@ -256,10 +248,16 @@ open class PlatformerEnemy(
     /**
      * Kicks a stationary or caught shell into sliding motion.
      */
-    open fun kickShell(kickDirection: Float, kicker: PixieObject? = null, context: GameContext? = null) {
+    override fun kickShell(kickDirection: Float, kicker: Any?, context: GameContext?) {
         if (!isAlive || state != PlatformerEnemyState.SHELL_STATIONARY) return
         this.direction = if (kickDirection >= 0f) 1f else -1f
+        this.lastKicker = kicker
+        this.kickSafetyTimer = KICK_SAFETY_WINDOW
+        this.enemiesDefeatedByShell = 0
         transitionTo(PlatformerEnemyState.SHELL_SLIDING)
+        if (shellKickScoreAward > 0L && context != null) {
+            context.score += shellKickScoreAward
+        }
         onShellKicked?.invoke(this, this.direction)
         onPlaySound?.invoke("kick")
     }
@@ -267,9 +265,26 @@ open class PlatformerEnemy(
     /**
      * Stops a sliding shell back into stationary idle state.
      */
-    open fun stopShell() {
+    override fun stopShell() {
         if (state == PlatformerEnemyState.SHELL_SLIDING) {
             transitionTo(PlatformerEnemyState.SHELL_STATIONARY)
+        }
+    }
+
+    /**
+     * Resolves contact between this enemy (when sliding as a shell) and another enemy.
+     */
+    override fun handleEnemyContact(other: PlatformerEnemy, context: GameContext?) {
+        if (other === this || !other.isAlive || other.isDefeated) return
+
+        if (state == PlatformerEnemyState.SHELL_SLIDING) {
+            other.defeatWithFall(hitDirection = this.direction)
+            enemiesDefeatedByShell++
+            val points = calculateChainScore(enemiesDefeatedByShell)
+            val ctx = context ?: lastContext
+            ctx?.let { it.score += points }
+            onEnemyDefeatedByShell?.invoke(other, points)
+            onPlaySound?.invoke("kick")
         }
     }
 
@@ -290,6 +305,10 @@ open class PlatformerEnemy(
 
     override fun update(dt: Float, context: GameContext) {
         if (!isAlive) return
+        lastContext = context
+        if (kickSafetyTimer > 0f) {
+            kickSafetyTimer = (kickSafetyTimer - dt).coerceAtLeast(0f)
+        }
         animationTimeSeconds += dt
         previousPosition = position
         onContextChanged(context)
@@ -337,140 +356,29 @@ open class PlatformerEnemy(
     // --- Decoupled 2-Axis Physics Resolution ---
 
     fun updatePhysics(dt: Float, layer: TilemapChunkLayer) {
-        if (dt <= 0f || !isAlive || state == PlatformerEnemyState.STOMPED || state == PlatformerEnemyState.DEFEATED_FALL) {
-            return
-        }
-
-        resolveHorizontalMovement(dt, layer)
-        checkLedgeSupport(layer)
-        resolveVerticalMovement(dt, layer)
-        checkStagePit(layer)
-    }
-
-    private fun resolveHorizontalMovement(dt: Float, layer: TilemapChunkLayer) {
-        val currentVx = when (state) {
-            PlatformerEnemyState.PATROL -> direction * patrolSpeed
-            PlatformerEnemyState.SHELL_SLIDING -> direction * shellSlideSpeed
-            else -> 0f
-        }
-        if (currentVx == 0f) {
-            velocity = Vec2(0f, velocity.y)
-            return
-        }
-
-        val targetX = position.x + currentVx * dt
-        val hBox = RectF.fromTopLeft(targetX + hitboxOffsetX, position.y + hitboxOffsetY, hitboxWidth, hitboxHeight)
-        val hHits = TilemapCollisionQuery.queryHorizontal(layer, hBox, currentVx)
-
-        if (hHits.isNotEmpty()) {
-            if (currentVx > 0f) {
-                val minWallLeft = hHits.minOf { it.bounds.left }
-                position = Vec2(minWallLeft - hitboxWidth - hitboxOffsetX, position.y)
-            } else {
-                val maxWallRight = hHits.maxOf { it.bounds.right }
-                position = Vec2(maxWallRight - hitboxOffsetX, position.y)
-            }
-            reverseDirection()
-            val firstHit = hHits.first()
-            onWallBounce?.invoke(firstHit.col, firstHit.row)
-            return
-        }
-
-        // Check stage boundaries if no solid tile was hit
-        val minStageX = 0f
-        val maxStageX = layer.cols * layer.tileSize
-
-        if (targetX + hitboxOffsetX <= minStageX) {
-            position = Vec2(minStageX - hitboxOffsetX, position.y)
-            reverseDirection()
-        } else if (targetX + hitboxOffsetX + hitboxWidth >= maxStageX) {
-            position = Vec2(maxStageX - hitboxOffsetX - hitboxWidth, position.y)
-            reverseDirection()
-        } else {
-            position = Vec2(targetX, position.y)
-        }
-    }
-
-    private fun checkLedgeSupport(layer: TilemapChunkLayer) {
-        if (isGrounded) {
-            isGrounded = queryGroundSupport(layer)
-        }
-    }
-
-    private fun resolveVerticalMovement(dt: Float, layer: TilemapChunkLayer) {
-        val newVy = if (!isGrounded) {
-            (velocity.y + gravity * dt).coerceAtMost(maxFallSpeed)
-        } else {
-            0f
-        }
-        velocity = Vec2(velocity.x, newVy)
-
-        val targetY = position.y + velocity.y * dt
-        val currentBox = effectiveHitbox
-        val vBox = RectF.fromTopLeft(currentBox.left, targetY + hitboxOffsetY, hitboxWidth, hitboxHeight)
-        val prevBottom = currentBox.bottom
-
-        val vHits = TilemapCollisionQuery.queryVertical(layer, vBox, velocity.y, prevBottom)
-        val groundHits = vHits.filter { it.side == CollisionContactSide.GROUND }
-
-        if (groundHits.isNotEmpty() && velocity.y >= 0f) {
-            val highestGroundTop = groundHits.minOf { it.bounds.top }
-            position = Vec2(position.x, highestGroundTop - hitboxHeight - hitboxOffsetY)
-            velocity = Vec2(velocity.x, 0f)
-            isGrounded = true
-        } else {
-            position = Vec2(position.x, targetY)
-            if (velocity.y != 0f) {
-                isGrounded = false
-            }
-        }
-    }
-
-    private fun queryGroundSupport(layer: TilemapChunkLayer): Boolean {
-        if (layer.cols <= 0 || layer.rows <= 0) return false
-        val box = effectiveHitbox
-        val inset = 2f
-        val probeBox = RectF.fromTopLeft(
-            box.left + inset,
-            box.bottom - 0.5f,
-            box.width - (inset * 2f),
-            2f
-        )
-        val range = TilemapCollisionQuery.computeGridRange(probeBox, layer.tileSize, layer.cols, layer.rows)
-        if (!range.isValid) return false
-
-        var supported = false
-        range.forEachCell { col, row ->
-            val tile = layer.getTile(col, row)
-            if (tile != null) {
-                val tileBounds = layer.getTileBounds(col, row)
-                if (tile.isSolid && probeBox.intersects(tileBounds)) {
-                    supported = true
-                } else if (tile.isOneWay && probeBox.intersects(tileBounds)) {
-                    if (box.bottom <= tileBounds.top + TilemapCollisionQuery.ONE_WAY_LEDGE_TOLERANCE) {
-                        supported = true
-                    }
-                }
-            }
-        }
-        return supported
-    }
-
-    private fun checkStagePit(layer: TilemapChunkLayer) {
-        val pitY = layer.rows * layer.tileSize + 32f
-        if (position.y > pitY) {
-            isAlive = false
-            isDefeated = true
-        }
+        PlatformerEnemyPhysics.updatePhysics(this, dt, layer)
     }
 
     // --- Collision Damage Handling ---
 
     override fun onCollision(other: PixieObject, context: GameContext) {
-        if (!dealsContactDamage) return
+        if (!isAlive || isDefeated) return
 
-        if (other is PixiePlayer && other.isAlive && !other.isInvulnerable) {
-            other.takeDamage(contactDamage, context)
+        when (other) {
+            is PixiePlayer -> handlePlayerCollision(other, context)
+            is PlatformerEnemy -> if (isShellSliding) handleEnemyContact(other, context)
+        }
+    }
+
+    private fun handlePlayerCollision(player: PixiePlayer, context: GameContext) {
+        if (canBeKicked) {
+            val kickDir = if (player.position.x <= position.x) 1f else -1f
+            kickShell(kickDir, kicker = player, context = context)
+            return
+        }
+        if (shouldIgnoreKickerContact(player)) return
+        if (dealsContactDamage && player.isAlive && !player.isInvulnerable) {
+            player.takeDamage(contactDamage, context)
         }
     }
 
@@ -481,5 +389,17 @@ open class PlatformerEnemy(
         const val DEFAULT_MAX_FALL_SPEED = 240f
         const val DEFAULT_STOMPED_DURATION = 0.4f
         const val DEFAULT_SCORE_AWARD = 100L
+        const val DEFAULT_SHELL_KICK_SCORE_AWARD = 400L
+        const val KICK_SAFETY_WINDOW = 0.25f
+
+        fun calculateChainScore(chainCount: Int): Long = when (chainCount) {
+            1 -> 500L
+            2 -> 800L
+            3 -> 1000L
+            4 -> 2000L
+            5 -> 4000L
+            6 -> 8000L
+            else -> 10000L
+        }
     }
 }

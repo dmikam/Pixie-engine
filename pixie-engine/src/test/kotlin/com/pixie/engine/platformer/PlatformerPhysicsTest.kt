@@ -268,4 +268,35 @@ class PlatformerPhysicsTest {
         assertEquals(16f, controller.position.y, 0.001f)
         assertEquals(0f, controller.velocityY, 0.001f)
     }
+
+    @Test
+    fun testSuperTierUses24pxHitboxWithDefaultResolver() {
+        val layer = TilemapChunkLayer(tileSize = 16f)
+        val ascii = """
+            ....
+            ....
+            ....
+            ####
+        """.trimIndent()
+        layer.loadAscii(ascii)
+
+        // Ground is at row 3 (y = 48..64). Small player stands at y = 32f (feet at 48f).
+        val controller = PlatformerPhysicsController()
+            .withPosition(8f, 32f)
+            .withGrounded(true)
+
+        // Upgrade to SUPER (24px tall) -> position shifts up by 8px to y = 24f so feet stay at 48f.
+        controller.upgradeTier()
+        assertEquals(24f, controller.position.y, 0.001f)
+        assertEquals(24f, controller.hitboxHeight, 0.001f)
+
+        // Stepping physics with DEFAULT resolver must keep feet flush with ground top (y = 24f, NOT sink to 32f)
+        repeat(10) {
+            controller.update(1f / 60f, layer)
+        }
+
+        assertTrue("Super player should remain grounded", controller.isGrounded)
+        assertEquals("Super player top Y should remain at 24f (feet at 48f)", 24f, controller.position.y, 0.001f)
+        assertEquals(0f, controller.velocityY, 0.001f)
+    }
 }

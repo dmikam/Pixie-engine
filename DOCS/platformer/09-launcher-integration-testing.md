@@ -2,7 +2,7 @@
 
 > **Module Scope:** `:app` (`com.example.*`, `com.example.platformer.*`)  
 > **Target Release:** v0.7.0 (Step 9)  
-> **Status:** PENDING  
+> **Status:** ✅ COMPLETE (4/4)  
 > **Compliance:** Robolectric local JVM testing, zero emulator requirement, AGENTS.md compliance.
 
 ---
@@ -15,7 +15,7 @@ Wire Super Pixie into the main launcher arcade menu, connect `MainActivity` navi
 
 ## 🗺️ Tasks & Checklist
 
-- [ ] **Task 9.1: Register Navigation in `MainActivity.kt`**
+- [x] **Task 9.1: Register Navigation in `MainActivity.kt`**
   - **Target File:** `app/src/main/java/com/example/MainActivity.kt`
   - **Action:**
     - Add `AppScreen.SUPER_PIXIE` to `AppScreen` enum.
@@ -29,7 +29,7 @@ Wire Super Pixie into the main launcher arcade menu, connect `MainActivity` navi
       ```
     - Pass `onLaunchSuperPixie = { currentScreen = AppScreen.SUPER_PIXIE }` into `GameSelectorScreen`.
 
-- [ ] **Task 9.2: Connect Launcher Card & Detail Launch in `GameSelectorScreen.kt`**
+- [x] **Task 9.2: Connect Launcher Card & Detail Launch in `GameSelectorScreen.kt`**
   - **Target File:** `app/src/main/java/com/example/menu/ui/GameSelectorScreen.kt`
   - **Action:**
     - Update `launchGameById`:
@@ -39,7 +39,7 @@ Wire Super Pixie into the main launcher arcade menu, connect `MainActivity` navi
     - Update `PocGameInfo` status for `superpixie` from `GameStatus.NEXT_UP` to `GameStatus.PLAYABLE`.
     - Ensure tapping "PLAY" on the Super Pixie card immediately launches the game.
 
-- [ ] **Task 9.3: Add Automated Robolectric Tests in `SuperPixieGameCoordinatorTest.kt`**
+- [x] **Task 9.3: Add Automated Robolectric Tests in `SuperPixieGameCoordinatorTest.kt`**
   - **Target File:** `app/src/test/java/com/example/platformer/SuperPixieGameCoordinatorTest.kt`
   - **Action:**
     - Implement Robolectric test suite validating:
@@ -53,7 +53,7 @@ Wire Super Pixie into the main launcher arcade menu, connect `MainActivity` navi
       - `throwing carried crate creates airborne projectile and smashes targets`
       - `touching flagpole stops timer, slides player down, and triggers stage victory`
 
-- [ ] **Task 9.4: Final Compilation & Documentation Sync**
+- [x] **Task 9.4: Final Compilation & Documentation Sync**
   - **Action:**
     - Run `compile_applet` to confirm clean compilation.
     - Run `gradle :app:testDebugUnitTest` to confirm 100% pass rate across all tests.

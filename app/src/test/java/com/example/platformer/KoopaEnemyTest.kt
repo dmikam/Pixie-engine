@@ -2,6 +2,7 @@ package com.example.platformer
 
 import com.example.platformer.entities.GoombaEnemy
 import com.example.platformer.entities.KoopaEnemy
+import com.example.platformer.entities.KoopaEnemySprites
 import com.pixie.engine.core.camera.PixieCamera
 import com.pixie.engine.core.context.GameContext
 import com.pixie.engine.core.entity.PixieObject
@@ -49,18 +50,18 @@ class KoopaEnemyTest {
 
         // t = 0 -> Walk Frame 1
         val frame1 = koopa.getCurrentSprite()
-        assertEquals(KoopaEnemy.WALK_FRAME_1, frame1)
+        assertEquals(KoopaEnemySprites.WALK_FRAME_1, frame1)
 
         // t = 0.21s -> Walk Frame 2
         koopa.update(0.21f, context)
         val frame2 = koopa.getCurrentSprite()
-        assertEquals(KoopaEnemy.WALK_FRAME_2, frame2)
+        assertEquals(KoopaEnemySprites.WALK_FRAME_2, frame2)
 
         // Change direction to 1f (facing right) -> sprite should be horizontally flipped
         koopa.reverseDirection()
         assertEquals(1f, koopa.direction, 0.001f)
         val flipped = koopa.getCurrentSprite()
-        assertEquals(KoopaEnemy.WALK_FRAME_2.flipHorizontal(), flipped)
+        assertEquals(KoopaEnemySprites.WALK_FRAME_2.flipHorizontal(), flipped)
     }
 
     @Test
@@ -88,7 +89,7 @@ class KoopaEnemyTest {
         // Height retracted from 24f to 16f, Y shifted down by 8f (56 + 8 = 64f, bottom is 64 + 16 = 80f)
         assertEquals(16f, koopa.size.y, 0.001f)
         assertEquals(64f, koopa.position.y, 0.001f)
-        assertEquals(KoopaEnemy.SHELL_IDLE_SPRITE, koopa.getCurrentSprite())
+        assertEquals(KoopaEnemySprites.SHELL_IDLE_SPRITE, koopa.getCurrentSprite())
     }
 
     @Test
@@ -208,7 +209,7 @@ class KoopaEnemyTest {
         koopa.defeatWithFall(hitDirection = -1f)
 
         assertEquals(PlatformerEnemyState.DEFEATED_FALL, koopa.state)
-        assertEquals(KoopaEnemy.UPSIDE_DOWN_SHELL_SPRITE, koopa.getCurrentSprite())
+        assertEquals(KoopaEnemySprites.UPSIDE_DOWN_SHELL_SPRITE, koopa.getCurrentSprite())
         assertEquals(-40f, koopa.velocity.x, 0.001f)
         assertEquals(-160f, koopa.velocity.y, 0.001f)
         assertTrue(koopa.isDefeated)
@@ -266,7 +267,7 @@ class KoopaEnemyTest {
 
         koopa.render(mockBatch, camera)
 
-        assertEquals(KoopaEnemy.WALK_FRAME_1, drawnSprite)
+        assertEquals(KoopaEnemySprites.WALK_FRAME_1, drawnSprite)
         assertEquals(30f, drawnX, 0.001f) // 40 - 10 = 30
         assertEquals(50f, drawnY, 0.001f) // 60 - 10 = 50
     }

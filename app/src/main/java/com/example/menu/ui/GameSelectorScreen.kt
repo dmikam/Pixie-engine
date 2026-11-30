@@ -36,6 +36,7 @@ fun GameSelectorScreen(
     onLaunchDinorun: () -> Unit,
     onLaunchRaptor: () -> Unit,
     onLaunchArkanoid: () -> Unit,
+    onLaunchSuperPixie: () -> Unit = {},
     onOpenRoadmap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -76,7 +77,8 @@ fun GameSelectorScreen(
                         gameId = gameId,
                         onLaunchDinorun = onLaunchDinorun,
                         onLaunchRaptor = onLaunchRaptor,
-                        onLaunchArkanoid = onLaunchArkanoid
+                        onLaunchArkanoid = onLaunchArkanoid,
+                        onLaunchSuperPixie = onLaunchSuperPixie
                     )
                 },
                 onSelectDetails = { game -> selectedGameForDetails = game }
@@ -97,7 +99,8 @@ fun GameSelectorScreen(
                         gameId = game.id,
                         onLaunchDinorun = onLaunchDinorun,
                         onLaunchRaptor = onLaunchRaptor,
-                        onLaunchArkanoid = onLaunchArkanoid
+                        onLaunchArkanoid = onLaunchArkanoid,
+                        onLaunchSuperPixie = onLaunchSuperPixie
                     )
                 },
                 onOpenRoadmap = {
@@ -151,11 +154,13 @@ private fun launchGameById(
     gameId: String,
     onLaunchDinorun: () -> Unit,
     onLaunchRaptor: () -> Unit,
-    onLaunchArkanoid: () -> Unit
+    onLaunchArkanoid: () -> Unit,
+    onLaunchSuperPixie: () -> Unit
 ) {
     when (gameId) {
         "dinorun" -> onLaunchDinorun()
         "raptor" -> onLaunchRaptor()
         "arkanoid" -> onLaunchArkanoid()
+        "superpixie" -> onLaunchSuperPixie()
     }
 }

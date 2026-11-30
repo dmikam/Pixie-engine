@@ -45,6 +45,9 @@ class PlatformerFollowViewMode(
 
     var facingProvider: (() -> Float)? = null
 
+    var keepTargetInScreenLeftMargin: Float? = null
+    var keepTargetInScreenRightMargin: Float? = null
+
     // --- Fluent Builders ---
 
     fun target(provider: () -> Vec2): PlatformerFollowViewMode = apply {
@@ -102,6 +105,36 @@ class PlatformerFollowViewMode(
         this.allowScrollBackwards = allow
     }
 
+    /**
+     * Enforces that the camera never lags so far behind that the target exits the
+     * established horizontal screen margins [leftMargin .. viewportWidth - rightMargin].
+     */
+    fun keepTargetInRange(
+        leftMargin: Float = 8f,
+        rightMargin: Float = 96f
+    ): PlatformerFollowViewMode = apply {
+        this.keepTargetInScreenLeftMargin = leftMargin.coerceAtLeast(0f)
+        this.keepTargetInScreenRightMargin = rightMargin.coerceAtLeast(0f)
+    }
+
+    /**
+     * Returns the valid world-X range that keeps an entity of [entityWidth] visible
+     * inside both the current camera viewport and the stage boundaries.
+     */
+    fun getPlayableTargetXRange(
+        camera: PixieCamera,
+        entityWidth: Float,
+        leftPadding: Float = 4f,
+        rightPadding: Float = 4f
+    ): ClosedFloatingPointRange<Float> {
+        val viewportWidth = camera.viewport.width.toFloat()
+        val worldMin = max(minX, camera.position.x + leftPadding)
+        val stageMax = max(minX, stageWidth - entityWidth)
+        val screenMax = camera.position.x + viewportWidth - entityWidth - rightPadding
+        val worldMax = max(worldMin, kotlin.math.min(stageMax, screenMax))
+        return worldMin..worldMax
+    }
+
     // --- Core Camera Update ---
 
     fun update(camera: PixieCamera, target: PixieObject?, dt: Float, context: GameContext) {
@@ -114,7 +147,7 @@ class PlatformerFollowViewMode(
         val nextX = calculateHorizontalCameraX(camera, targetPos, dt)
         val nextY = calculateVerticalCameraY(camera, targetPos, dt)
 
-        val clampedPos = clampToBounds(camera, nextX, nextY)
+        val clampedPos = clampToBounds(camera, nextX, nextY, targetPos)
         camera.setPositionImmediate(clampedPos)
     }
 
@@ -137,7 +170,7 @@ class PlatformerFollowViewMode(
         }
 
         maxSeenCameraX = minX
-        val clamped = clampToBounds(camera, idealX, idealY)
+        val clamped = clampToBounds(camera, idealX, idealY, targetPos)
         camera.setPositionImmediate(clamped)
         maxSeenCameraX = clamped.x
         previousTargetPos = targetPos
@@ -232,7 +265,12 @@ class PlatformerFollowViewMode(
         }
     }
 
-    private fun clampToBounds(camera: PixieCamera, x: Float, y: Float): Vec2 {
+    private fun clampToBounds(
+        camera: PixieCamera,
+        x: Float,
+        y: Float,
+        targetPos: Vec2? = null
+    ): Vec2 {
         val viewportWidth = camera.viewport.width.toFloat()
         val viewportHeight = camera.viewport.height.toFloat()
 
@@ -244,7 +282,24 @@ class PlatformerFollowViewMode(
             minX
         }
 
-        val clampedX = x.coerceIn(effectiveMinX, maxCameraX)
+        var clampedX = x.coerceIn(effectiveMinX, maxCameraX)
+        if (targetPos != null) {
+            val rightMargin = keepTargetInScreenRightMargin
+            if (rightMargin != null) {
+                val minCamForRightRange = (targetPos.x - (viewportWidth - rightMargin)).coerceIn(effectiveMinX, maxCameraX)
+                if (clampedX < minCamForRightRange) {
+                    clampedX = minCamForRightRange
+                }
+            }
+            val leftMargin = keepTargetInScreenLeftMargin
+            if (allowScrollBackwards && leftMargin != null) {
+                val maxCamForLeftRange = (targetPos.x - leftMargin).coerceIn(effectiveMinX, maxCameraX)
+                if (clampedX > maxCamForLeftRange) {
+                    clampedX = maxCamForLeftRange
+                }
+            }
+        }
+
         if (!allowScrollBackwards && clampedX > maxSeenCameraX) {
             maxSeenCameraX = clampedX
         }

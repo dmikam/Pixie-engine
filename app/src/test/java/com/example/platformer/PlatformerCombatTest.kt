@@ -3,13 +3,13 @@ package com.example.platformer
 import com.example.platformer.entities.GoombaEnemy
 import com.example.platformer.entities.KoopaEnemy
 import com.example.platformer.entities.PlatformerPlayer
-import com.example.platformer.world.CombatCollisionResult
-import com.example.platformer.world.PlatformerCombatPlayer
-import com.example.platformer.world.PlatformerCombatSystem
 import com.pixie.engine.core.context.GameContext
 import com.pixie.engine.core.math.RectF
 import com.pixie.engine.core.math.Vec2
 import com.pixie.engine.core.particle.ParticleLayer
+import com.pixie.engine.core.platformer.CombatCollisionResult
+import com.pixie.engine.core.platformer.PlatformerCombatPlayer
+import com.pixie.engine.core.platformer.PlatformerCombatSystem
 import com.pixie.engine.core.platformer.PlatformerEnemyState
 import com.pixie.engine.core.platformer.PlayerTier
 import com.pixie.engine.core.ports.AudioEvent

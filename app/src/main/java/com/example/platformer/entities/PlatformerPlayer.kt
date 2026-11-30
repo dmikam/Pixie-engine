@@ -3,13 +3,13 @@ package com.example.platformer.entities
 import com.example.platformer.entities.crate.CrateState
 import com.example.platformer.entities.crate.CrateThrowController
 import com.example.platformer.entities.crate.ThrowableCrate
-import com.example.platformer.world.PlatformerCombatPlayer
-import com.example.platformer.world.PlatformerCombatSystem
 import com.pixie.engine.core.camera.PixieCamera
 import com.pixie.engine.core.context.GameContext
 import com.pixie.engine.core.entity.PixiePlayer
 import com.pixie.engine.core.math.RectF
 import com.pixie.engine.core.math.Vec2
+import com.pixie.engine.core.platformer.PlatformerCombatPlayer
+import com.pixie.engine.core.platformer.PlatformerCombatSystem
 import com.pixie.engine.core.platformer.PlatformerPhysicsController
 import com.pixie.engine.core.platformer.PlayerAnimationState
 import com.pixie.engine.core.platformer.PlayerFacing
@@ -46,6 +46,7 @@ class PlatformerPlayer(
             field = value
             size = Vec2(value.hitboxWidth, value.hitboxHeight)
             physics.setTier(value)
+            position = physics.position
         }
 
     override var isDefeated: Boolean = false
@@ -80,18 +81,24 @@ class PlatformerPlayer(
 
     var carryOffset: Vec2 = DEFAULT_CARRY_OFFSET
 
+    var overrideAnimationState: PlayerAnimationState? = null
+
     val animationState: PlayerAnimationState
-        get() = physics.state
+        get() = overrideAnimationState ?: when {
+            isDefeated -> PlayerAnimationState.HURT
+            else -> physics.state
+        }
 
     init {
-        physics.withPosition(position)
         physics.withTier(initialTier)
+        physics.withPosition(position)
     }
 
     override fun applyStompRebound(reboundVelocityY: Float) {
         velocity = Vec2(velocity.x, reboundVelocityY)
         physics.velocity = Vec2(physics.velocity.x, reboundVelocityY)
         physics.setGrounded(false)
+        physics.resetAirJumps()
     }
 
     override fun downgradeTier(): PlayerTier {
@@ -236,7 +243,13 @@ class PlatformerPlayer(
         position = physics.position
         velocity = physics.velocity
 
-        // Keep carried crate overhead in sync with player position (pulled over player when ducking)
+        syncCarriedCratePosition()
+    }
+
+    /**
+     * Keeps any carried crate locked overhead in sync with [position] and ducking offset.
+     */
+    fun syncCarriedCratePosition() {
         carriedObject?.let { crate ->
             if (crate.state == CrateState.CARRIED) {
                 val currentOffset = if (isDucking) DUCK_CARRY_OFFSET else carryOffset
@@ -257,16 +270,28 @@ class PlatformerPlayer(
         physics.velocity = velocity
     }
 
+    override fun getCurrentSprite() = PlatformerPlayerSprites.resolveSprite(
+        tier = tier,
+        state = animationState,
+        facing = physics.facing,
+        elapsedTime = animationTimeSeconds
+    )
+
     fun render(batch: RenderBatchPort, camera: PixieCamera) {
         if (!isVisible) return
+        val sprite = getCurrentSprite()
         val screenPos = camera.worldToScreen(position)
-        val color = if (tier == PlayerTier.SUPER) 0xFFFF5722.toInt() else 0xFFE91E63.toInt()
-        batch.drawPixelRect(
+        val drawY = screenPos.y + (size.y - sprite.height)
+        val renderAlpha = if (isInvulnerable && ((invulnerabilityTimer * 16f).toInt() % 2 == 1)) {
+            0.35f
+        } else {
+            1.0f
+        }
+        batch.drawSprite(
+            sprite = sprite,
             x = screenPos.x,
-            y = screenPos.y,
-            width = size.x,
-            height = size.y,
-            color = color
+            y = drawY,
+            alpha = renderAlpha
         )
     }
 
@@ -309,6 +334,10 @@ class PlatformerPlayer(
 
     fun withDucking(ducking: Boolean): PlatformerPlayer = apply {
         this.isDucking = ducking
+    }
+
+    fun withDoubleJump(enabled: Boolean = true, airJumpImpulse: Float? = null): PlatformerPlayer = apply {
+        this.physics.withDoubleJump(enabled, airJumpImpulse)
     }
 
     companion object {

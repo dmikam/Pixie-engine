@@ -1,7 +1,7 @@
 # Pixie Engine PoC Roadmap & Planification
 
-> **Version:** 0.6.0  
-> **Status:** PoC 1 (Dinorun), PoC 2 (Raptor), & PoC 3 (Arkanoid) CLOSED / Validated  
+> **Version:** 0.7.0  
+> **Status:** PoC 1 (Dinorun), PoC 2 (Raptor), PoC 3 (Arkanoid), & PoC 4 (Super Pixie) CLOSED / Validated  
 > **Documentation:** [DOCS/index.md](index.md)  
 
 Pixie Engine is an open-source, lightweight 2D pixel-art game engine engineered in pure Kotlin (`:pixie-engine`) with Jetpack Compose Android hardware adapters (`:pixie-android`) and a showcase client (`:app`).
@@ -10,7 +10,7 @@ To validate the engine across diverse 2D game paradigms, we designed 4 distinct 
 1. **Dinorun** — Horizontal Endless Scroller *(CLOSED / Fully Playable)*
 2. **Raptor** — Vertical Arcade Space/Jet Scroller *(CLOSED / Fully Playable)*
 3. **Arkanoid** — Fixed-Screen Brick Breaker *(CLOSED / Fully Playable)*
-4. **Super Pixie** — Classic NES 2D Platformer (Super Mario & Chip 'n Dale 2 Homage) *(Next In Queue - v0.7)*
+4. **Super Pixie** — Classic NES 2D Platformer (Super Mario & Chip 'n Dale 2 Homage) *(CLOSED / Fully Playable)*
 
 ---
 
@@ -22,7 +22,7 @@ To validate the engine across diverse 2D game paradigms, we designed 4 distinct 
 | **🦖 Dinorun** | Horizontal Scroller | 5-layer parallax, ColorMatrix recovery, chunk recycling | **CLOSED (Complete)** | v0.3 |
 | **🚀 Raptor** | Vertical Scroller | High-speed vertical camera, bullet pool, procedural particles, synthesized audio | **CLOSED (Complete)** | v0.5 |
 | **🧱 Arkanoid** | Fixed Screen | Static bounds, reflection angles, continuous collision detection (CCD) | **CLOSED (Complete)** | v0.6 |
-| **🍄 Super Pixie** | Classic NES Platformer | Tilemap collisions, head-bonk `?` blocks, enemy stomp, crate toss, follow camera | **NEXT UP** | v0.7 |
+| **🍄 Super Pixie** | Classic NES Platformer | Tilemap collisions, head-bonk `?` blocks, enemy stomp, crate toss, follow camera | **CLOSED (Complete)** | v0.7.0 |
 
 ---
 
@@ -81,16 +81,16 @@ To validate the engine across diverse 2D game paradigms, we designed 4 distinct 
 
 ---
 
-## 4. 🍄 Super Pixie (Classic NES 2D Platformer) — NEXT UP
+## 4. 🍄 Super Pixie (Classic NES 2D Platformer) — CLOSED
 - **Genre:** Classic NES 2D Platformer (Super Mario Bros & Chip 'n Dale 2 Homage)
-- **Status:** `NEXT UP (v0.7)`
+- **Status:** `CLOSED (Completed & Validated in v0.7.0)`
 - **Key Mechanics:**
   - Hero character with physics-driven run momentum, skid, variable jump cut, and duck.
   - Head-bonk block interactions: hitting `?` mystery blocks from below recoils the block upward, pops out coins/mushrooms, and turns into an empty solid block; breakable bricks shatter into debris particles.
   - Stomp combat: landing on roaming enemies from above bounces the hero upward and squashes the enemy.
   - Interactive Crate Pick-and-Throw (Chip 'n Dale homage): pick up wooden crates or defeated shells, carry them above head, and throw them horizontally to smash blocks and enemies.
   - Level progression: warp pipes, collectible coins, score multipliers, and flagpole goal exit.
-- **Engine Subsystems to Validate:**
+- **Engine Subsystems Validated & Promoted to Engine:**
   - `PlatformerFollowViewMode`: Smooth horizontal follow camera with configurable deadzone box, lookahead lead, and stage bounds clamping.
   - `TilemapChunkLayer`: Grid-based tilemap system supporting Solid tiles, One-Way platforms, Hazard spikes, and Bumpable/Destructible blocks.
   - `PlatformerPhysicsController`: Jump buffer, coyote time, variable jump cut, momentum acceleration/friction, and head-bonk/stomp recoil vectors.
@@ -100,7 +100,7 @@ To validate the engine across diverse 2D game paradigms, we designed 4 distinct 
 
 ## 📊 Engine Capabilities Cross-Matrix
 
-| Subsystem / Feature | Dinorun (Closed) | Raptor (Closed) | Arkanoid (Closed) | Super Pixie (Planned) |
+| Subsystem / Feature | Dinorun (Closed) | Raptor (Closed) | Arkanoid (Closed) | Super Pixie (Closed) |
 | :--- | :---: | :---: | :---: | :---: |
 | **Parallax Scrolling** | Horizontal (5 layers) | Vertical (Multi-biome) | Static Arena | Horizontal Multi-tier |
 | **Camera ViewMode** | `HorizontalScroller` | `VerticalScroller` | `FixedScreen` | `PlatformerFollow` |

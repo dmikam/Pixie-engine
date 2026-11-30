@@ -53,17 +53,6 @@ data class ArcadeButtonConfig(
     val onPressUp: () -> Unit = {}
 )
 
-enum class ViewportMode {
-    CENTERED_WINGS,
-    ADAPTIVE_FIT
-}
-
-enum class ArcadeDeckPlacement {
-    SPLIT_WINGS,
-    BOTTOM_STRIP,
-    FLOATING
-}
-
 enum class InputPreference {
     HYBRID_AUTO,
     TOUCH_ONLY,

@@ -48,7 +48,7 @@ class ExampleRobolectricTest {
         val superpixie = PocGameRegistry.getById("superpixie")
         assertNotNull(superpixie)
         assertEquals("Super Pixie", superpixie?.title)
-        assertEquals(GameStatus.NEXT_UP, superpixie?.status)
+        assertEquals(GameStatus.PLAYABLE, superpixie?.status)
         assertEquals("Tilemap Platformer", superpixie?.paradigm)
     }
 

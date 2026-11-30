@@ -3,7 +3,6 @@ package com.pixie.engine.core.platformer
 import com.pixie.engine.core.math.RectF
 import com.pixie.engine.core.math.Vec2
 import com.pixie.engine.core.tilemap.TilemapChunkLayer
-import kotlin.math.abs
 
 /**
  * High-performance, pure Kotlin physics controller delivering authentic NES-style
@@ -28,43 +27,49 @@ class PlatformerPhysicsController(
         private set
 
     var facing: PlayerFacing = PlayerFacing.RIGHT
-        private set
+        internal set
 
     var isGrounded: Boolean = true
-        private set
+        internal set
 
     var isSkidding: Boolean = false
-        private set
+        internal set
 
     var isDucking: Boolean = false
     var isCarrying: Boolean = false
 
     var moveInputX: Float = 0f
-        private set
+        internal set
 
     var runHeld: Boolean = false
-        private set
+        internal set
 
     var jumpHeld: Boolean = false
-        private set
+        internal set
 
     var isJumpCut: Boolean = false
-        private set
+        internal set
 
     var hasJumpedThisAirtime: Boolean = false
-        private set
+        internal set
+
+    var airJumpsRemaining: Int = config.maxAirJumps
+        internal set
+
+    val canAirJump: Boolean get() = !isGrounded && airJumpsRemaining > 0
 
     // Timer tracking for coyote time and jump buffering
     var timeSinceGrounded: Float = 0f
-        private set
+        internal set
 
     var jumpBufferTimer: Float = 0f
-        private set
+        internal set
 
     // Event hooks for audio, particle, and haptic triggers
     var onSkidStart: (() -> Unit)? = null
     var onSkidEnd: (() -> Unit)? = null
     var onJump: (() -> Unit)? = null
+    var onAirJump: (() -> Unit)? = null
     var onLand: (() -> Unit)? = null
     var onCeilingBonk: (() -> Unit)? = null
     var onHeadBonk: ((tileX: Int, tileY: Int) -> Unit)? = null
@@ -80,6 +85,27 @@ class PlatformerPhysicsController(
 
     fun withConfig(config: PlatformerPhysicsConfig): PlatformerPhysicsController = apply {
         this.config = config
+        if (isGrounded) {
+            this.airJumpsRemaining = config.maxAirJumps
+        }
+    }
+
+    fun withDoubleJump(enabled: Boolean = true, airJumpImpulse: Float? = null): PlatformerPhysicsController = apply {
+        this.config.withDoubleJump(enabled, airJumpImpulse)
+        if (isGrounded) {
+            this.airJumpsRemaining = config.maxAirJumps
+        }
+    }
+
+    fun withAirJumps(maxAirJumps: Int, airJumpImpulse: Float? = null): PlatformerPhysicsController = apply {
+        this.config.withAirJumps(maxAirJumps, airJumpImpulse)
+        if (isGrounded) {
+            this.airJumpsRemaining = config.maxAirJumps
+        }
+    }
+
+    fun resetAirJumps(): PlatformerPhysicsController = apply {
+        this.airJumpsRemaining = config.maxAirJumps
     }
 
     fun withPosition(x: Float, y: Float): PlatformerPhysicsController = apply {
@@ -104,6 +130,7 @@ class PlatformerPhysicsController(
             this.timeSinceGrounded = 0f
             this.hasJumpedThisAirtime = false
             this.isJumpCut = false
+            this.airJumpsRemaining = config.maxAirJumps
         }
     }
 
@@ -114,6 +141,9 @@ class PlatformerPhysicsController(
      * Starts the coyote time window if not already airborne.
      */
     fun leaveGround(initialAirborneDuration: Float = 0f): PlatformerPhysicsController = apply {
+        if (this.isGrounded) {
+            this.airJumpsRemaining = config.maxAirJumps
+        }
         this.isGrounded = false
         this.timeSinceGrounded = initialAirborneDuration
         this.hasJumpedThisAirtime = false
@@ -153,7 +183,7 @@ class PlatformerPhysicsController(
         this.tier = newTier
         this.hitboxWidth = newTier.hitboxWidth
         this.hitboxHeight = newTier.hitboxHeight
-        if (isGrounded && newTier.hitboxHeight > oldHeight) {
+        if (newTier.hitboxHeight != oldHeight) {
             position = Vec2(position.x, position.y - (newTier.hitboxHeight - oldHeight))
         }
     }
@@ -276,136 +306,14 @@ class PlatformerPhysicsController(
 
     // --- Horizontal Movement & Skidding Physics ---
 
-    internal fun calculateHorizontalVelocity(dt: Float): Float {
-        val input = moveInputX
-        return if (abs(input) > INPUT_DEADZONE) {
-            val inputSign = if (input > 0f) 1f else -1f
-            if (shouldTriggerSkid(inputSign)) {
-                applySkidDeceleration(inputSign, dt)
-            } else {
-                applyNormalAcceleration(inputSign, dt)
-            }
-        } else {
-            applyGroundFriction(dt)
-        }
-    }
+    internal fun calculateHorizontalVelocity(dt: Float): Float =
+        PlatformerMovementSolver.calculateHorizontalVelocity(this, dt)
 
-    private fun shouldTriggerSkid(inputSign: Float): Boolean {
-        if (!isGrounded) return false
-        val movingOpposite = (velocity.x * inputSign) < 0f
-        return movingOpposite && abs(velocity.x) >= config.minSkidSpeedThreshold
-    }
+    internal fun calculateVerticalVelocity(dt: Float): Float =
+        PlatformerMovementSolver.calculateVerticalVelocity(this, dt)
 
-    private fun applySkidDeceleration(inputSign: Float, dt: Float): Float {
-        val wasSkidding = isSkidding
-        isSkidding = true
-        if (!wasSkidding) onSkidStart?.invoke()
-
-        val skidDecel = config.skidDeceleration * dt
-        val currentVx = velocity.x
-
-        return if (currentVx > 0f) {
-            val nextVx = currentVx - skidDecel
-            if (nextVx <= 0f) endSkid(inputSign) else nextVx
-        } else {
-            val nextVx = currentVx + skidDecel
-            if (nextVx >= 0f) endSkid(inputSign) else nextVx
-        }
-    }
-
-    private fun endSkid(inputSign: Float): Float {
-        val wasSkidding = isSkidding
-        isSkidding = false
-        if (wasSkidding) onSkidEnd?.invoke()
-        facing = if (inputSign > 0f) PlayerFacing.RIGHT else PlayerFacing.LEFT
-        return 0f
-    }
-
-    private fun applyNormalAcceleration(inputSign: Float, dt: Float): Float {
-        if (isSkidding) {
-            isSkidding = false
-            onSkidEnd?.invoke()
-        }
-
-        facing = if (inputSign > 0f) PlayerFacing.RIGHT else PlayerFacing.LEFT
-        val targetMaxSpeed = if (runHeld) config.maxRunSpeed else config.maxWalkSpeed
-        val baseAccel = if (runHeld) config.runAcceleration else config.walkAcceleration
-        val effectiveAccel = if (isGrounded) baseAccel else baseAccel * config.airAccelerationMultiplier
-
-        val currentVx = velocity.x
-        return if (inputSign > 0f) {
-            if (currentVx < targetMaxSpeed) {
-                (currentVx + effectiveAccel * dt).coerceAtMost(targetMaxSpeed)
-            } else if (currentVx > targetMaxSpeed && isGrounded) {
-                (currentVx - config.groundFriction * dt).coerceAtLeast(targetMaxSpeed)
-            } else {
-                currentVx
-            }
-        } else {
-            if (currentVx > -targetMaxSpeed) {
-                (currentVx - effectiveAccel * dt).coerceAtLeast(-targetMaxSpeed)
-            } else if (currentVx < -targetMaxSpeed && isGrounded) {
-                (currentVx + config.groundFriction * dt).coerceAtMost(-targetMaxSpeed)
-            } else {
-                currentVx
-            }
-        }
-    }
-
-    private fun applyGroundFriction(dt: Float): Float {
-        if (isSkidding) {
-            isSkidding = false
-            onSkidEnd?.invoke()
-        }
-
-        val currentVx = velocity.x
-        if (!isGrounded || currentVx == 0f) return currentVx
-
-        val friction = config.groundFriction * dt
-        return if (currentVx > 0f) {
-            (currentVx - friction).coerceAtLeast(0f)
-        } else {
-            (currentVx + friction).coerceAtMost(0f)
-        }
-    }
-
-    // --- Vertical Physics, Variable Jump Cut, Coyote Time & Buffering ---
-
-    internal fun calculateVerticalVelocity(dt: Float): Float {
-        if (isGrounded) return 0f
-
-        val currentVy = velocity.y
-        if (currentVy < 0f && !jumpHeld) {
-            isJumpCut = true
-        }
-        if (currentVy >= 0f) {
-            isJumpCut = false
-        }
-
-        val effectiveGravity = if (currentVy < 0f && (isJumpCut || !jumpHeld)) {
-            config.gravity * config.jumpCutGravityMultiplier
-        } else {
-            config.gravity
-        }
-
-        return (currentVy + effectiveGravity * dt).coerceAtMost(config.maxFallSpeed)
-    }
-
-    private fun checkAndExecuteJump(): Boolean {
-        val canCoyoteJump = isGrounded || (!hasJumpedThisAirtime && timeSinceGrounded <= config.coyoteTimeDuration)
-        if (jumpBufferTimer > 0f && canCoyoteJump) {
-            jumpBufferTimer = 0f
-            timeSinceGrounded = config.coyoteTimeDuration + 1f
-            isGrounded = false
-            hasJumpedThisAirtime = true
-            isJumpCut = false
-            isSkidding = false
-            velocity = Vec2(velocity.x, config.jumpImpulse)
-            onJump?.invoke()
-            return true
-        }
-        return false
-    }
+    private fun checkAndExecuteJump(): Boolean =
+        PlatformerMovementSolver.checkAndExecuteJump(this)
 
     fun landOnGround(groundY: Float): PlatformerPhysicsController = apply {
         val wasAirborne = !isGrounded
@@ -413,6 +321,7 @@ class PlatformerPhysicsController(
         timeSinceGrounded = 0f
         hasJumpedThisAirtime = false
         isJumpCut = false
+        airJumpsRemaining = config.maxAirJumps
         position = Vec2(position.x, groundY)
         velocity = Vec2(velocity.x, 0f)
         if (wasAirborne) onLand?.invoke()
@@ -438,25 +347,8 @@ class PlatformerPhysicsController(
         return state
     }
 
-    internal fun resolveAnimationState(): PlayerAnimationState {
-        if (isCarrying) {
-            if (!isGrounded) return PlayerAnimationState.CARRY_JUMP
-            if (isDucking) return PlayerAnimationState.DUCK
-            return if (abs(velocity.x) <= 1f) PlayerAnimationState.CARRY_IDLE else PlayerAnimationState.CARRY_WALK
-        }
-        if (!isGrounded) {
-            return if (velocity.y < 0f) PlayerAnimationState.JUMP_ASCENT else PlayerAnimationState.FALL
-        }
-        if (isSkidding) return PlayerAnimationState.SKID
-        if (isDucking) return PlayerAnimationState.DUCK
-
-        return when {
-            abs(velocity.x) <= 1f -> PlayerAnimationState.IDLE
-            abs(velocity.x) > config.maxWalkSpeed + 5f || (runHeld && abs(velocity.x) > config.maxWalkSpeed * 0.9f) ->
-                PlayerAnimationState.RUN
-            else -> PlayerAnimationState.WALK
-        }
-    }
+    internal fun resolveAnimationState(): PlayerAnimationState =
+        PlatformerMovementSolver.resolveAnimationState(this)
 
     companion object {
         const val INPUT_DEADZONE = 0.05f

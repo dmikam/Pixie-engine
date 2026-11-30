@@ -1,5 +1,6 @@
 package com.pixie.android.ui
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import com.pixie.android.input.ArcadeButtonConfig
@@ -27,6 +28,9 @@ class PixieScreenLayout {
         private set
     var floatingButtons: List<ArcadeButtonConfig> = emptyList()
         private set
+    private val _canvasOverlays = mutableListOf<@Composable BoxScope.() -> Unit>()
+    val canvasOverlays: List<@Composable BoxScope.() -> Unit>
+        get() = _canvasOverlays
 
     /**
      * Top Status Bar docked above the game canvas.
@@ -125,6 +129,13 @@ class PixieScreenLayout {
 
     fun floatingButtons(buttons: List<ArcadeButtonConfig>) = apply {
         this.floatingButtons = buttons
+    }
+
+    /**
+     * In-canvas overlay scoped specifically to this orientation layout.
+     */
+    fun canvasOverlay(content: @Composable BoxScope.() -> Unit) = apply {
+        this._canvasOverlays.add(content)
     }
 
     // =========================================================================

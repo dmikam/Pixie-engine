@@ -201,4 +201,50 @@ class PlatformerFollowViewModeTest {
         assertEquals(-1f, mode.facingDirection, 0.001f)
         assertFalse(mode.allowScrollBackwards)
     }
+
+    @Test
+    fun testKeepTargetInRangePreventsOutrunningSmoothedCamera() {
+        val viewport = VirtualResolution(256, 240)
+        val mode = PlatformerFollowViewMode(
+            deadzoneWidth = 40f,
+            leadOffset = 24f,
+            stageWidth = 3360f,
+            smoothing = 12f
+        ).keepTargetInRange(leftMargin = 8f, rightMargin = 96f)
+
+        val camera = PixieCamera(viewport = viewport, viewMode = mode)
+        val context = GameContext()
+
+        var targetPos = Vec2(48f, 192f)
+        mode.target { targetPos }
+        mode.snapToTarget(camera)
+        assertEquals(0f, camera.position.x, 0.001f)
+
+        // Rapid movement far past right screen margin (256 - 96 = 160)
+        targetPos = Vec2(220f, 192f)
+        mode.update(camera, null, dt = 1f / 60f, context = context)
+
+        val screenX = targetPos.x - camera.position.x
+        assertTrue(
+            "Player screen X ($screenX) must stay within established range <= 160f",
+            screenX <= 160.001f
+        )
+    }
+
+    @Test
+    fun testGetPlayableTargetXRangeClampsToViewportAndStage() {
+        val viewport = VirtualResolution(256, 240)
+        val mode = PlatformerFollowViewMode(stageWidth = 500f)
+        val camera = PixieCamera(viewport = viewport, viewMode = mode)
+
+        camera.setPositionImmediate(Vec2(100f, 0f))
+        val midRange = mode.getPlayableTargetXRange(camera, entityWidth = 16f, leftPadding = 4f, rightPadding = 4f)
+        assertEquals(104f, midRange.start, 0.001f)
+        assertEquals(336f, midRange.endInclusive, 0.001f)
+
+        camera.setPositionImmediate(Vec2(244f, 0f))
+        val endRange = mode.getPlayableTargetXRange(camera, entityWidth = 16f, leftPadding = 4f, rightPadding = 4f)
+        assertEquals(248f, endRange.start, 0.001f)
+        assertEquals(480f, endRange.endInclusive, 0.001f)
+    }
 }

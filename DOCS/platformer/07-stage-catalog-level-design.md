@@ -2,7 +2,7 @@
 
 > **Module Scope:** `:app` (`com.example.platformer.world.*`)  
 > **Target Release:** v0.7.0 (Step 7)  
-> **Status:** PENDING  
+> **Status:** ✅ COMPLETE (4/4)  
 > **Compliance:** AGENTS.md compliance, files < 500 lines, functions < 50 lines.
 
 ---
@@ -32,7 +32,7 @@ Design a complete, handcrafted NES World 1-1 level combining classic Super Mario
       - `'*'` = Goal Castle
     - Zero allocations during gameplay (parse once into static layout at level load).
 
-- [ ] **Task 7.2: Design Handcrafted World 1-1 Stage**
+- [x] **Task 7.2: Design Handcrafted World 1-1 Stage**
   - **Target File:** `app/src/main/java/com/example/platformer/world/World11LevelDefinition.kt`
   - **Action:**
     - Level length: 210 tiles wide (~3,360 virtual pixels), 15 tiles high (240 virtual pixels).
@@ -41,14 +41,14 @@ Design a complete, handcrafted NES World 1-1 level combining classic Super Mario
     - **Zone 3: Brick Pyramids & Stacks (Tiles 91–150):** Stepped brick structures, hidden 1-Up block, flying crate targets, multi-enemy gauntlet.
     - **Zone 4: Flagpole & Castle (Tiles 151–210):** Stepped 8-block ascending staircase, grand flagpole, and brick castle gate.
 
-- [ ] **Task 7.3: Implement 3-Layer NES Sky & Parallax Backdrop**
+- [x] **Task 7.3: Implement 3-Layer NES Sky & Parallax Backdrop**
   - **Target File:** `app/src/main/java/com/example/platformer/world/PlatformerParallaxBackdrop.kt`
   - **Action:**
     - Layer 1: Authentic NES sky blue background (`#5C94FC`).
     - Layer 2: Fluffy white pixel clouds scrolling with subtle parallax (`scrollFactor = 0.25f`).
     - Layer 3: Distant rolling green hills with rounded tops and pixel bushes (`scrollFactor = 0.50f`).
 
-- [ ] **Task 7.4: Implement Flagpole Slide & Victory Sequence**
+- [x] **Task 7.4: Implement Flagpole Slide & Victory Sequence**
   - **Target File:** `app/src/main/java/com/example/platformer/world/PlatformerVictorySequence.kt`
   - **Action:**
     - When player touches flagpole:

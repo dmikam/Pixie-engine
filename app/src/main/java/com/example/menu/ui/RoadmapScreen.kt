@@ -118,7 +118,7 @@ private fun RoadmapTopAppBar(
                 color = Color(0xFF263238)
             ) {
                 Text(
-                    text = "v0.6.0",
+                    text = "v0.7.0",
                     color = Color(0xFF00E5FF),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,

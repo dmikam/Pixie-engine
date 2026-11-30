@@ -53,11 +53,20 @@ enum class AudioEvent {
     STAGE_CLEAR
 }
 
+enum class MusicTrack {
+    NONE,
+    PLATFORMER_OVERWORLD
+}
+
 interface AudioPort {
     var isMuted: Boolean
         get() = false
         set(value) {}
     fun playSound(event: AudioEvent)
+    fun startMusic(track: MusicTrack = MusicTrack.PLATFORMER_OVERWORLD) {}
+    fun pauseMusic() {}
+    fun resumeMusic() {}
+    fun stopMusic() {}
 }
 
 /**

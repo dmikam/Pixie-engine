@@ -1,8 +1,6 @@
 package com.example.dinorun.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -11,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.dinorun.DinoGameCoordinator
 import com.pixie.android.audio.AndroidSoundPoolAudioAdapter
@@ -19,65 +16,38 @@ import com.pixie.android.haptic.AndroidHapticAdapter
 import com.pixie.android.input.ControlMode
 import com.pixie.android.input.DualModeInputAdapter
 import com.pixie.android.ui.PixieGame
+import com.pixie.android.ui.PixieGameSession
+import com.pixie.android.ui.rememberPixieGameSession
 import com.pixie.engine.core.ports.AudioEvent
 
 /**
- * Dinorun Game Screen refactored to use the PixieGame fluent builder DSL.
- *
- * Adheres to AGENTS.md rules:
- * - Fluent, chainable builder assembly.
- * - Declarative simplicity without manual focus/hardware key boilerplate.
- * - Modular modal and HUD delegation.
- * - Functions strictly under 50 lines.
+ * Dinorun Game Screen using [rememberPixieGameSession] and the [PixieGame] fluent builder DSL.
  */
 @Composable
 fun DinoGameScreen(
     modifier: Modifier = Modifier,
     onExitToMenu: () -> Unit = {}
 ) {
-    val state = rememberDinoGameState(onExitToMenu = onExitToMenu)
-
-    BackHandler {
-        state.handleBack()
-    }
-
-    DinoPixieGameView(state = state, modifier = modifier)
-}
-
-@Composable
-private fun rememberDinoGameState(
-    onExitToMenu: () -> Unit
-): DinoGameState {
-    val context = LocalContext.current
-    val audioAdapter = remember { AndroidSoundPoolAudioAdapter(context) }
-    val hapticAdapter = remember { AndroidHapticAdapter(context) }
-    val inputAdapter = remember { DualModeInputAdapter() }
-
-    val coordinator = remember {
+    val session = rememberPixieGameSession(
+        engine = { it.engine }
+    ) { audio, haptic, input ->
         DinoGameCoordinator(
-            audioAdapter = audioAdapter,
-            hapticAdapter = hapticAdapter,
-            inputAdapter = inputAdapter
-        ).apply { engine.start() }
-    }
-
-    DisposableEffect(coordinator) {
-        onDispose {
-            coordinator.engine.stop()
-            audioAdapter.release()
-            inputAdapter.reset()
-        }
-    }
-
-    return remember(coordinator) {
-        DinoGameState(
-            coordinator = coordinator,
-            audioAdapter = audioAdapter,
-            hapticAdapter = hapticAdapter,
-            inputAdapter = inputAdapter,
-            onExitToMenu = onExitToMenu
+            audioAdapter = audio,
+            hapticAdapter = haptic,
+            inputAdapter = input
         )
     }
+    val state = remember(session) {
+        DinoGameState(session = session, onExitToMenu = onExitToMenu)
+    }
+
+    session.BindBackHandler(
+        isGameplayActive = { !state.isPaused && !state.isGameOver },
+        onPause = { state.pause() },
+        onExit = onExitToMenu
+    )
+
+    DinoPixieGameView(state = state, modifier = modifier)
 }
 
 @Composable
@@ -89,8 +59,7 @@ private fun DinoPixieGameView(
     val bottomDeck: @Composable () -> Unit = { DinoGameBottomDeck(state) }
 
     PixieGame(state.coordinator.engine)
-        .input(state.inputAdapter)
-        .haptic(state.hapticAdapter)
+        .session(state.session)
         .renderer(state.coordinator.renderer)
         .onTap { state.onCanvasTap() }
         .onFrameTick { state.onFrameTick() }
@@ -119,10 +88,7 @@ private fun DinoGameTopOverlay(state: DinoGameState) {
         audioAdapter = state.audioAdapter,
         onToggleControlMode = { state.toggleControlMode() },
         onTogglePixelGap = { state.togglePixelGap() },
-        onPauseClick = {
-            state.isPaused = true
-            state.coordinator.engine.pause()
-        },
+        onPauseClick = { state.pause() },
         onExitToMenu = {
             state.coordinator.engine.pause()
             state.onExitToMenu()
@@ -154,8 +120,8 @@ private fun DinoGameOverlays(state: DinoGameState) {
         score = state.score,
         distance = state.distance,
         colorProgress = state.colorProgress,
-        onSoundToggled = { state.isSoundEnabled = it },
-        onHapticToggled = { state.isHapticEnabled = it },
+        onSoundToggled = { state.session.setSoundEnabled(it, playFeedback = false) },
+        onHapticToggled = { state.session.setHapticEnabled(it, playFeedback = false) },
         onResume = {
             state.isPaused = false
             state.coordinator.engine.resume()
@@ -177,16 +143,18 @@ private fun DinoGameOverlays(state: DinoGameState) {
  * State holder and action handler for the Dinorun gameplay session.
  */
 class DinoGameState(
-    val coordinator: DinoGameCoordinator,
-    val audioAdapter: AndroidSoundPoolAudioAdapter,
-    val hapticAdapter: AndroidHapticAdapter,
-    val inputAdapter: DualModeInputAdapter,
+    val session: PixieGameSession<DinoGameCoordinator>,
     val onExitToMenu: () -> Unit
 ) {
+    val coordinator: DinoGameCoordinator get() = session.coordinator
+    val audioAdapter: AndroidSoundPoolAudioAdapter get() = session.audioAdapter
+    val hapticAdapter: AndroidHapticAdapter get() = session.hapticAdapter
+    val inputAdapter: DualModeInputAdapter get() = session.inputAdapter
+    val isSoundEnabled: Boolean get() = session.isSoundEnabled
+    val isHapticEnabled: Boolean get() = session.isHapticEnabled
+
     var isPaused by mutableStateOf(false)
     var isGameOver by mutableStateOf(false)
-    var isSoundEnabled by mutableStateOf(!audioAdapter.isMuted)
-    var isHapticEnabled by mutableStateOf(hapticAdapter.isEnabled)
     var score by mutableLongStateOf(0L)
     var distance by mutableFloatStateOf(0f)
     var livesLeft by mutableIntStateOf(3)
@@ -202,6 +170,11 @@ class DinoGameState(
             score = coordinator.engine.context.score
             colorProgress = coordinator.engine.colorRecovery.progress
         }
+    }
+
+    fun pause() {
+        isPaused = true
+        coordinator.engine.pause()
     }
 
     fun onFrameTick() {
@@ -242,15 +215,4 @@ class DinoGameState(
         pixelsGap = nextGap
         coordinator.setPixelGap(nextGap)
     }
-
-    fun handleBack() {
-        if (!isPaused && !isGameOver) {
-            isPaused = true
-            coordinator.engine.pause()
-        } else {
-            coordinator.engine.pause()
-            onExitToMenu()
-        }
-    }
 }
-

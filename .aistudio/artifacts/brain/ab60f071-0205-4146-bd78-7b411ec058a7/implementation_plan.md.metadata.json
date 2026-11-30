@@ -1,6 +1,0 @@
-{
-  "summary":  "Comprehensive architectural plan to resolve horizontal orientation restart, prevent HUD and button bar overlap over game elements, introduce an engine-level Safe Viewport & Bezel framework with 3 switchable landscape modes, and implement a customizable arcade/console button system with physical gamepad and touch support.",
-  "updatedAt":  "2026-10-23T09:31:28.719598123Z",
-  "requestFeedback":  true,
-  "userFacing":  true
-}

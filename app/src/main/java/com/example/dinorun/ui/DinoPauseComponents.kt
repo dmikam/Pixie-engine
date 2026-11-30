@@ -1,6 +1,5 @@
 package com.example.dinorun.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,17 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeMute
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -31,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,17 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixie.engine.core.layer.PixieLayer
 import com.pixie.engine.core.world.WorldDefinition
-
-@Composable
-internal fun DinoPauseHeader() {
-    Text(
-        text = "GAME PAUSED (v0.3)",
-        color = Color(0xFFFFD54F),
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace
-    )
-}
 
 @Composable
 internal fun DinoWorldSelector(
@@ -114,122 +91,6 @@ private fun DinoWorldRow(
             )
         }
     }
-}
-
-@Composable
-internal fun DinoAudioHapticSettings(
-    isSoundEnabled: Boolean,
-    isHapticEnabled: Boolean,
-    onToggleSound: (Boolean) -> Unit,
-    onToggleHaptic: (Boolean) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "SOUND & HAPTIC RESPONSE",
-            color = Color(0xFF00E5FF),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace
-        )
-        Text(text = "Toggle retro sound effects & tactile vibrations", color = Color(0xFF9E9E9E), fontSize = 10.sp)
-        Spacer(modifier = Modifier.height(8.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF121212), RoundedCornerShape(8.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DinoSettingToggleRow(
-                icon = if (isSoundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeMute,
-                title = "Sound Effects (SFX)",
-                subtitle = if (isSoundEnabled) "Enabled (8-bit arcade audio)" else "Muted",
-                isChecked = isSoundEnabled,
-                onCheckedChange = onToggleSound,
-                testTag = "dino_sound_switch"
-            )
-            HorizontalDivider(color = Color(0xFF263238), thickness = 1.dp)
-            DinoSettingToggleRow(
-                icon = Icons.Filled.Vibration,
-                title = "Haptic Response",
-                subtitle = if (isHapticEnabled) "Enabled (Jump & impact vibrations)" else "Disabled",
-                isChecked = isHapticEnabled,
-                onCheckedChange = onToggleHaptic,
-                testTag = "dino_haptic_switch"
-            )
-        }
-    }
-}
-
-@Composable
-private fun DinoSettingToggleRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    isChecked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .clickable { onCheckedChange(!isChecked) }
-            .padding(vertical = 4.dp, horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = if (isChecked) Color(0xFF00E5FF) else Color(0xFF757575),
-                modifier = Modifier.size(22.dp)
-            )
-            Column {
-                Text(
-                    text = title,
-                    color = if (isChecked) Color.White else Color(0xFF757575),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = subtitle,
-                    color = if (isChecked) Color(0xFF80DEEA) else Color(0xFF616161),
-                    fontSize = 10.sp
-                )
-            }
-        }
-        DinoSettingSwitch(
-            checked = isChecked,
-            onCheckedChange = onCheckedChange,
-            testTag = testTag
-        )
-    }
-}
-
-@Composable
-private fun DinoSettingSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String
-) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = Color(0xFF00E5FF),
-            checkedTrackColor = Color(0xFF004D40),
-            uncheckedThumbColor = Color(0xFF757575),
-            uncheckedTrackColor = Color(0xFF263238)
-        ),
-        modifier = Modifier.testTag(testTag)
-    )
 }
 
 @Composable
@@ -329,45 +190,6 @@ private fun DinoLayerRow(
                 ),
                 modifier = Modifier.testTag("switch_$layerName")
             )
-        }
-    }
-}
-
-@Composable
-internal fun DinoPauseActions(
-    onResume: () -> Unit,
-    onRestart: () -> Unit,
-    onExitToMenu: () -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OutlinedButton(
-                onClick = onRestart,
-                modifier = Modifier.weight(1f).testTag("pause_restart_button")
-            ) {
-                Text("Restart", color = Color.White)
-            }
-
-            Button(
-                onClick = onResume,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                modifier = Modifier.weight(1f).testTag("pause_resume_button")
-            ) {
-                Text("Resume", color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        OutlinedButton(
-            onClick = onExitToMenu,
-            border = BorderStroke(1.dp, Color(0xFF37474F)),
-            modifier = Modifier.fillMaxWidth().testTag("pause_menu_button")
-        ) {
-            Text("Exit to Menu", color = Color(0xFF90A4AE))
         }
     }
 }

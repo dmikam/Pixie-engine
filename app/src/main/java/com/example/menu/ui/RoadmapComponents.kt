@@ -299,6 +299,7 @@ private fun CapabilitiesMatrixRow(feature: String, specA: String, specB: String)
 @Composable
 fun LogAndDocsTab(modifier: Modifier = Modifier) {
     val changelog = listOf(
+        "v0.7.0" to "Released Super Pixie classic NES 2D platformer with PlatformerFollowViewMode camera, TilemapChunkLayer head-bonk '?' blocks & breakable bricks, momentum physics with coyote time & jump cut, enemy stomp/shell kick, Chip 'n Dale crate pick-and-throw, 8-bit NES audio synthesis, and flagpole victory sequence.",
         "v0.6.0" to "Released Arkanoid fixed-screen precision brick breaker with FixedScreenViewMode, Continuous Collision Detection (CCD) preventing tunneling, 2D DestructibleMatrixLayer with explosive chains, angle modulation, and falling power capsules.",
         "v0.5.0" to "Released Raptor vertical combat scroller with continuous difficulty (0..100), zero-allocation projectile pooling, procedural particle explosions, destructible ground buildings/naval craft, and offline 16-bit PCM retro sound synthesis.",
         "v0.4.0" to "Added Starting Menu with PoC game selector (Dinorun, Raptor, Arkanoid, Chiki), specs preview modal, in-app Roadmap Viewer, and created DOCS/roadmap.md.",

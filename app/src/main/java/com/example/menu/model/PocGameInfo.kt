@@ -126,7 +126,7 @@ object PocGameRegistry {
             title = "Super Pixie",
             genre = "NES Classic 2D Platformer",
             paradigm = "Tilemap Platformer",
-            status = GameStatus.NEXT_UP,
+            status = GameStatus.PLAYABLE,
             releaseVersion = "v0.7",
             tagline = "Run, jump, stomp enemies, bonk question blocks, and hurl crates in a faithful NES platformer homage.",
             description = "A faithful homage to 8-bit NES golden-age platformers (Super Mario Bros & Chip 'n Dale 2). Guide a nimble hero across scrolling worlds, head-bonking mystery blocks to spawn coins and mushrooms, stomping roaming monsters, and picking up crates to hurl at obstacles.",

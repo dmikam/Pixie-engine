@@ -6,12 +6,12 @@ import com.example.platformer.entities.crate.CrateImpactResolver
 import com.example.platformer.entities.crate.CrateImpactResult
 import com.example.platformer.entities.crate.CrateState
 import com.example.platformer.entities.crate.ThrowableCrate
-import com.example.platformer.world.CombatCollisionResult
-import com.example.platformer.world.PlatformerCombatSystem
 import com.pixie.engine.core.context.GameContext
 import com.pixie.engine.core.entity.PixieObject
 import com.pixie.engine.core.math.Vec2
 import com.pixie.engine.core.particle.ParticleLayer
+import com.pixie.engine.core.platformer.CombatCollisionResult
+import com.pixie.engine.core.platformer.PlatformerCombatSystem
 import com.pixie.engine.core.platformer.PlatformerEnemyState
 import com.pixie.engine.core.platformer.PlayerTier
 import com.pixie.engine.core.ports.AudioEvent

@@ -279,6 +279,7 @@ class PixieGameTest {
             .leftWing { }
             .rightWing { }
             .floatingButtons(floatBtn)
+            .canvasOverlay { }
 
         assertNotNull(layout.topStatusBar)
         assertNotNull(layout.topOverlayStatusBar)
@@ -288,5 +289,75 @@ class PixieGameTest {
         assertNotNull(layout.rightWing)
         assertEquals(1, layout.floatingButtons.size)
         assertEquals("pause", layout.floatingButtons.first().id)
+        assertEquals(1, layout.canvasOverlays.size)
+    }
+
+    @Test
+    fun `portrait and landscape DSL blocks isolate canvasOverlay per orientation`() {
+        game
+            .portrait {
+                arcadeCabinet(topBar = { })
+                canvasOverlay { }
+            }
+            .landscape {
+                splitWings(leftWing = { }, rightWing = { })
+            }
+
+        val portraitLayout = game.resolveActiveLayout(isLandscape = false, 360.dp, 800.dp)
+        val landscapeLayout = game.resolveActiveLayout(isLandscape = true, 800.dp, 360.dp)
+
+        assertEquals(1, portraitLayout.canvasOverlays.size)
+        assertTrue(landscapeLayout.canvasOverlays.isEmpty())
+    }
+
+    // =========================================================================
+    // 6. TUNE INSPECTOR & DOCKED-VS-FLOATING RESOLUTION
+    // =========================================================================
+
+    @Test
+    fun `tuneInspector fluent builder toggles enabled flag and returns same instance`() {
+        assertFalse("Tune inspector should be optional/disabled by default", game.isTuneInspectorEnabled())
+
+        val chained = game.tuneInspector(enabled = true)
+        assertSame(game, chained)
+        assertTrue("tuneInspector(true) should enable inspector", game.isTuneInspectorEnabled())
+
+        game.tuneInspector(enabled = false)
+        assertFalse("tuneInspector(false) should disable inspector", game.isTuneInspectorEnabled())
+    }
+
+    @Test
+    fun `resolveShowFloatingControls hides floating deck when docked controls exist unless toggled`() {
+        val btn = ArcadeButtonConfig(id = "fire", label = "FIRE", actionType = ArcadeActionType.ACTION_PRIMARY)
+        val dockedAndFloating = PixieScreenLayout.arcadeCabinet(
+            topBar = { },
+            buttons = listOf(btn),
+            floatingButtons = listOf(btn)
+        )
+
+        assertFalse(
+            "Docked controls should take precedence by default",
+            game.resolveShowFloatingControls(dockedAndFloating, userFloatingEnabled = false)
+        )
+        assertTrue(
+            "Enabling floating toggle should activate floating deck",
+            game.resolveShowFloatingControls(dockedAndFloating, userFloatingEnabled = true)
+        )
+    }
+
+    @Test
+    fun `resolveShowFloatingControls auto-enables floating deck when no docked controls exist`() {
+        val btn = ArcadeButtonConfig(id = "jump", label = "A", actionType = ArcadeActionType.JUMP)
+        val floatingOnly = PixieScreenLayout().floatingButtons(btn)
+        val noFloating = PixieScreenLayout().bottomButtons(btn)
+
+        assertTrue(
+            "Floating-only layout should show floating buttons automatically",
+            game.resolveShowFloatingControls(floatingOnly, userFloatingEnabled = false)
+        )
+        assertFalse(
+            "Layout without floatingButtons must never show floating deck",
+            game.resolveShowFloatingControls(noFloating, userFloatingEnabled = true)
+        )
     }
 }

@@ -1,32 +1,42 @@
 package com.example.dinorun.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.example.dinorun.world.PrehistoricWorldDefinition
 import com.example.dinorun.world.VolcanicCraterWorldDefinition
+import com.pixie.android.ui.PixieDialogPalette
+import com.pixie.android.ui.PixieDialogTags
+import com.pixie.android.ui.PixiePauseDialog
 import com.pixie.engine.core.layer.LayerStack
-import com.pixie.engine.core.layer.PixieLayer
 import com.pixie.engine.core.world.WorldDefinition
 
+private val DinoPausePalette = PixieDialogPalette(
+    containerColor = Color(0xFF1E1E1E),
+    borderColor = Color(0xFF00E5FF),
+    accentColor = Color(0xFF00E5FF),
+    secondaryAccentColor = Color(0xFFFFD54F),
+    titleColor = Color(0xFFFFD54F),
+    panelColor = Color(0xFF121212),
+    dividerColor = Color(0xFF263238),
+    primaryButtonColor = Color(0xFF2E7D32),
+    primaryButtonTextColor = Color.White,
+    secondaryButtonBorderColor = Color(0x6600E5FF),
+    secondaryButtonTextColor = Color.White
+)
+
+private val DinoDialogTags = PixieDialogTags(
+    soundSwitch = "dino_sound_switch",
+    hapticSwitch = "dino_haptic_switch",
+    resumeButton = "pause_resume_button",
+    restartButton = "pause_restart_button",
+    exitButton = "pause_menu_button"
+)
+
 /**
- * Pause dialog coordinator for DinoRun, displaying world selection,
- * sound/haptic controls, layer visibility toggles, and pause action buttons.
+ * Pause dialog coordinator for DinoRun using [PixiePauseDialog] with custom
+ * World Definition selector and Layer Stack Inspector slots.
  */
 @Composable
 fun DinoPauseDialog(
@@ -52,117 +62,44 @@ fun DinoPauseDialog(
         listOf(PrehistoricWorldDefinition(), VolcanicCraterWorldDefinition())
     }
 
-    Dialog(onDismissRequest = onResume) {
-        DinoPauseDialogContent(
-            currentWorld = currentWorld,
-            availableWorlds = availableWorlds,
-            layers = layers,
-            layerStates = layerStates,
-            layerGridStates = layerGridStates,
-            isSoundEnabled = isSoundEnabled,
-            isHapticEnabled = isHapticEnabled,
-            onToggleSound = onToggleSound,
-            onToggleHaptic = onToggleHaptic,
-            onSelectWorld = onSelectWorld,
-            onToggleLayer = { name, enabled ->
-                layerStates[name] = enabled
-                layerStack.setLayerEnabled(name, enabled)
-            },
-            onToggleGrid = { name, isGrid ->
-                layerGridStates[name] = isGrid
-                layerStack.setLayerGridEnabled(name, isGrid)
-            },
-            onResume = onResume,
-            onRestart = onRestart,
-            onExitToMenu = onExitToMenu
-        )
-    }
-}
-
-@Composable
-private fun DinoPauseDialogContent(
-    currentWorld: WorldDefinition,
-    availableWorlds: List<WorldDefinition>,
-    layers: List<PixieLayer>,
-    layerStates: Map<String, Boolean>,
-    layerGridStates: Map<String, Boolean>,
-    isSoundEnabled: Boolean,
-    isHapticEnabled: Boolean,
-    onToggleSound: (Boolean) -> Unit,
-    onToggleHaptic: (Boolean) -> Unit,
-    onSelectWorld: (WorldDefinition) -> Unit,
-    onToggleLayer: (String, Boolean) -> Unit,
-    onToggleGrid: (String, Boolean) -> Unit,
-    onResume: () -> Unit,
-    onRestart: () -> Unit,
-    onExitToMenu: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E)),
-        modifier = Modifier.fillMaxWidth().padding(16.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            DinoPauseHeader()
-            Spacer(modifier = Modifier.height(14.dp))
-            DinoPauseSettingsSections(
+    PixiePauseDialog(
+        title = "GAME PAUSED",
+        subtitle = currentWorld.displayName,
+        soundSubtitleDisabled = "Muted",
+        hapticSubtitleEnabled = "Enabled (Jump & impact vibrations)",
+        isSoundEnabled = isSoundEnabled,
+        isHapticEnabled = isHapticEnabled,
+        onToggleSound = onToggleSound,
+        onToggleHaptic = onToggleHaptic,
+        onResume = onResume,
+        onRestart = onRestart,
+        onExitToMenu = onExitToMenu,
+        resumeLabel = "Resume",
+        restartLabel = "Restart",
+        exitLabel = "Exit to Menu",
+        palette = DinoPausePalette,
+        tags = DinoDialogTags,
+        topCustomSlot = {
+            DinoWorldSelector(
                 currentWorld = currentWorld,
                 availableWorlds = availableWorlds,
+                onSelectWorld = onSelectWorld
+            )
+        },
+        bottomCustomSlot = {
+            DinoLayerInspector(
                 layers = layers,
                 layerStates = layerStates,
                 layerGridStates = layerGridStates,
-                isSoundEnabled = isSoundEnabled,
-                isHapticEnabled = isHapticEnabled,
-                onToggleSound = onToggleSound,
-                onToggleHaptic = onToggleHaptic,
-                onSelectWorld = onSelectWorld,
-                onToggleLayer = onToggleLayer,
-                onToggleGrid = onToggleGrid
+                onToggleLayer = { name, enabled ->
+                    layerStates[name] = enabled
+                    layerStack.setLayerEnabled(name, enabled)
+                },
+                onToggleGrid = { name, isGrid ->
+                    layerGridStates[name] = isGrid
+                    layerStack.setLayerGridEnabled(name, isGrid)
+                }
             )
-            Spacer(modifier = Modifier.height(20.dp))
-            DinoPauseActions(onResume = onResume, onRestart = onRestart, onExitToMenu = onExitToMenu)
         }
-    }
+    )
 }
-
-@Composable
-private fun DinoPauseSettingsSections(
-    currentWorld: WorldDefinition,
-    availableWorlds: List<WorldDefinition>,
-    layers: List<PixieLayer>,
-    layerStates: Map<String, Boolean>,
-    layerGridStates: Map<String, Boolean>,
-    isSoundEnabled: Boolean,
-    isHapticEnabled: Boolean,
-    onToggleSound: (Boolean) -> Unit,
-    onToggleHaptic: (Boolean) -> Unit,
-    onSelectWorld: (WorldDefinition) -> Unit,
-    onToggleLayer: (String, Boolean) -> Unit,
-    onToggleGrid: (String, Boolean) -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        DinoWorldSelector(currentWorld = currentWorld, availableWorlds = availableWorlds, onSelectWorld = onSelectWorld)
-        Spacer(modifier = Modifier.height(16.dp))
-        DinoAudioHapticSettings(
-            isSoundEnabled = isSoundEnabled,
-            isHapticEnabled = isHapticEnabled,
-            onToggleSound = onToggleSound,
-            onToggleHaptic = onToggleHaptic
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        DinoLayerInspector(
-            layers = layers,
-            layerStates = layerStates,
-            layerGridStates = layerGridStates,
-            onToggleLayer = onToggleLayer,
-            onToggleGrid = onToggleGrid
-        )
-    }
-}
-

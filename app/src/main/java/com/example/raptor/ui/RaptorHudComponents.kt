@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.pixie.android.input.ArcadeButtonConfig
-import com.pixie.android.input.ArcadeWingPillar
-import com.pixie.android.input.TactileArcadeButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
@@ -32,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixie.engine.core.context.DifficultyPreset
@@ -144,7 +142,8 @@ fun RaptorLevelProgress(
     levelName: String,
     distance: Float,
     targetDistance: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    barWidth: Dp = 120.dp
 ) {
     Column(
         modifier = modifier,
@@ -153,16 +152,18 @@ fun RaptorLevelProgress(
         Text(
             text = levelName,
             color = Color(0xFFFF9100),
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
 
         val progress = if (targetDistance > 0f) (distance / targetDistance).coerceIn(0f, 1f) else 0f
         LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier
-                .width(120.dp)
+                .width(barWidth)
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp)),
             color = Color(0xFFFF9100),
@@ -174,11 +175,12 @@ fun RaptorLevelProgress(
 @Composable
 fun RaptorScoreDisplay(
     score: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.End
 ) {
     Column(
         modifier = modifier,
-        horizontalAlignment = Alignment.End
+        horizontalAlignment = horizontalAlignment
     ) {
         Text(
             text = "SCORE",
@@ -218,7 +220,8 @@ fun RaptorPauseButton(
 @Composable
 fun RaptorDifficultyChip(
     difficulty: DifficultyPreset,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val chipColor = when (difficulty) {
         DifficultyPreset.EASY -> Color(0xFF1B5E20)
@@ -227,6 +230,17 @@ fun RaptorDifficultyChip(
         DifficultyPreset.HEAVY_METAL -> Color(0xFFB71C1C)
         else -> Color(0xFF263238)
     }
+    val label = if (compact) {
+        when (difficulty) {
+            DifficultyPreset.EASY -> "EASY"
+            DifficultyPreset.MEDIUM -> "MED"
+            DifficultyPreset.DIFFICULT -> "HARD"
+            DifficultyPreset.HEAVY_METAL -> "METAL"
+            else -> difficulty.name.take(5).uppercase()
+        }
+    } else {
+        "${difficulty.name.uppercase()} (${difficulty.difficultyValue})"
+    }
 
     Surface(
         shape = RoundedCornerShape(4.dp),
@@ -234,11 +248,12 @@ fun RaptorDifficultyChip(
         modifier = modifier.testTag("raptor_difficulty_chip")
     ) {
         Text(
-            text = "${difficulty.name.uppercase()} (${difficulty.difficultyValue})",
+            text = label,
             color = Color.White,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
     }
@@ -251,13 +266,15 @@ fun StatusGauge(
     maxValue: Float,
     activeColor: Color,
     backgroundColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    width: Dp? = 68.dp
 ) {
+    val sizedModifier = if (width != null) modifier.width(width) else modifier
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = Color(0xCC0A0E17),
         border = BorderStroke(1.dp, Color(0xFF263238)),
-        modifier = modifier.width(68.dp)
+        modifier = sizedModifier
     ) {
         Column(
             modifier = Modifier.padding(6.dp),
@@ -319,113 +336,33 @@ fun RaptorIntegrityGauges(
     }
 }
 
-/**
- * Left Lateral Wing in Landscape mode (houses HUD integrity metrics + Auto-Fire toggle button + Weapon Switch).
- */
 @Composable
-fun RaptorLandscapeLeftWing(
+fun RaptorCompactIntegrityRow(
     shieldHp: Float,
     hullHp: Float,
-    autoFireBtn: ArcadeButtonConfig,
-    weaponBtn: ArcadeButtonConfig? = null,
-    modifier: Modifier = Modifier
-) {
-    val buttonList = mutableListOf(autoFireBtn.copy(widthDp = 108.dp, weight = null))
-    weaponBtn?.let { buttonList.add(it.copy(widthDp = 108.dp, weight = null)) }
-
-    ArcadeWingPillar(
-        width = 124.dp,
-        title = "SYSTEMS",
-        titleColor = Color(0xFF80DEEA),
-        borderColor = Color(0x3300E5FF),
-        header = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Text(
-                    text = "INTEGRITY",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color(0xFF80DEEA)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                RaptorIntegrityGauges(shieldHp = shieldHp, hullHp = hullHp)
-            }
-        },
-        buttons = buttonList,
-        modifier = modifier
-    )
-}
-
-/**
- * Right Lateral Wing in Landscape mode (houses tactical actions: Missiles, Mega-Bomb, Pause).
- */
-@Composable
-fun RaptorLandscapeRightWing(
-    missileBtn: ArcadeButtonConfig,
-    bombBtn: ArcadeButtonConfig,
-    pauseBtn: ArcadeButtonConfig,
-    modifier: Modifier = Modifier
-) {
-    ArcadeWingPillar(
-        width = 124.dp,
-        title = "TACTICAL",
-        titleColor = Color(0xFFFF80AB),
-        borderColor = Color(0x33FF4081),
-        header = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TactileArcadeButton(config = pauseBtn)
-            }
-        },
-        buttons = listOf(
-            missileBtn.copy(widthDp = 108.dp, weight = null),
-            bombBtn.copy(widthDp = 108.dp, weight = null)
-        ),
-        modifier = modifier
-    )
-}
-
-/**
- * Full Split Wings Arcade Deck for Landscape mode.
- */
-@Composable
-fun RaptorSplitWingsDeck(
-    shieldHp: Float,
-    hullHp: Float,
-    autoFireBtn: ArcadeButtonConfig,
-    missileBtn: ArcadeButtonConfig,
-    bombBtn: ArcadeButtonConfig,
-    pauseBtn: ArcadeButtonConfig,
-    weaponBtn: ArcadeButtonConfig? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        RaptorLandscapeLeftWing(
-            shieldHp = shieldHp,
-            hullHp = hullHp,
-            autoFireBtn = autoFireBtn,
-            weaponBtn = weaponBtn
+        StatusGauge(
+            label = "SHLD",
+            value = shieldHp,
+            maxValue = 100f,
+            activeColor = Color(0xFF00E5FF),
+            backgroundColor = Color(0xFF002233),
+            width = null,
+            modifier = Modifier.weight(1f)
         )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        RaptorLandscapeRightWing(
-            missileBtn = missileBtn,
-            bombBtn = bombBtn,
-            pauseBtn = pauseBtn
+        StatusGauge(
+            label = "HULL",
+            value = hullHp,
+            maxValue = 100f,
+            activeColor = if (hullHp > 40f) Color(0xFF00E676) else Color(0xFFFF3D00),
+            backgroundColor = Color(0xFF2E1500),
+            width = null,
+            modifier = Modifier.weight(1f)
         )
     }
 }

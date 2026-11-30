@@ -348,4 +348,57 @@ class PlatformerPhysicsControllerTest {
         assertEquals(PlayerFacing.LEFT, controller.facing)
         assertTrue(controller.isDucking)
     }
+
+    @Test
+    fun testDoubleJumpAllowsOneAirJumpAndResetsOnLanding() {
+        var groundJumps = 0
+        var airJumps = 0
+        val controller = PlatformerPhysicsController()
+            .withDoubleJump(enabled = true)
+            .withPosition(0f, 200f)
+            .withGrounded(true)
+        controller.onJump = { groundJumps++ }
+        controller.onAirJump = { airJumps++ }
+
+        // 1. Ground jump
+        controller.pressJump()
+        assertEquals(1, groundJumps)
+        assertEquals(0, airJumps)
+        assertEquals(1, controller.airJumpsRemaining)
+        assertTrue(controller.canAirJump)
+
+        // Advance near apex
+        repeat(15) { controller.update(1f / 60f) }
+        val apexBeforeAirJump = controller.position.y
+
+        // 2. Release and press jump in mid-air -> triggers double jump
+        controller.releaseJump()
+        controller.pressJump()
+        assertEquals(1, groundJumps)
+        assertEquals(1, airJumps)
+        assertEquals(0, controller.airJumpsRemaining)
+        assertFalse(controller.canAirJump)
+        assertEquals(controller.config.jumpImpulse, controller.velocityY, 0.001f)
+
+        // Advance and confirm player rises significantly higher than single jump apex
+        var highestY = apexBeforeAirJump
+        repeat(20) {
+            controller.update(1f / 60f)
+            if (controller.position.y < highestY) {
+                highestY = controller.position.y
+            }
+        }
+        assertTrue("Double jump must climb higher than single jump apex", highestY < apexBeforeAirJump - 25f)
+
+        // 3. Third jump attempt in mid-air must be denied
+        controller.releaseJump()
+        controller.pressJump()
+        assertEquals(1, airJumps)
+
+        // 4. Landing resets air jumps
+        controller.releaseJump()
+        controller.cancelJumpBuffer()
+        controller.landOnGround(200f)
+        assertEquals(1, controller.airJumpsRemaining)
+    }
 }

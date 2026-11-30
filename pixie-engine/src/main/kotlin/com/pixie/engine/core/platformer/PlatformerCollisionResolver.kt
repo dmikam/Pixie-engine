@@ -42,14 +42,20 @@ private data class VerticalStepResult(
  * - Manages ground landing, coyote time reset, and head-bonk recoil events on colliding blocks.
  */
 class PlatformerCollisionResolver(
-    var hitboxWidth: Float = 14f,
-    var hitboxHeight: Float = 16f,
-    var hitboxOffsetX: Float = 1f,
-    var hitboxOffsetY: Float = 0f,
+    var hitboxWidth: Float = DEFAULT_HITBOX_WIDTH,
+    var hitboxHeight: Float = DEFAULT_HITBOX_HEIGHT,
+    var hitboxOffsetX: Float = DEFAULT_HITBOX_OFFSET_X,
+    var hitboxOffsetY: Float = DEFAULT_HITBOX_OFFSET_Y,
     var maxSubStepDt: Float = 1f / 60f,
     var maxSubStepSize: Float = 8f,
     var groundProbeDistance: Float = 1.5f
 ) {
+    var useControllerHitbox: Boolean =
+        hitboxWidth == DEFAULT_HITBOX_WIDTH &&
+            hitboxHeight == DEFAULT_HITBOX_HEIGHT &&
+            hitboxOffsetX == DEFAULT_HITBOX_OFFSET_X &&
+            hitboxOffsetY == DEFAULT_HITBOX_OFFSET_Y
+
     var onHeadBonk: ((tileX: Int, tileY: Int) -> Unit)? = null
     var onLand: ((col: Int, row: Int) -> Unit)? = null
     var onWallHit: ((col: Int, row: Int, isRightWall: Boolean) -> Unit)? = null
@@ -66,6 +72,11 @@ class PlatformerCollisionResolver(
         this.hitboxHeight = height
         this.hitboxOffsetX = offsetX
         this.hitboxOffsetY = offsetY
+        this.useControllerHitbox = false
+    }
+
+    fun withControllerHitbox(enabled: Boolean = true): PlatformerCollisionResolver = apply {
+        this.useControllerHitbox = enabled
     }
 
     fun withSubStepping(maxDt: Float, maxSize: Float): PlatformerCollisionResolver = apply {
@@ -85,8 +96,29 @@ class PlatformerCollisionResolver(
         this.onWallHit = listener
     }
 
+    private fun effectiveWidth(controller: PlatformerPhysicsController): Float =
+        if (useControllerHitbox) controller.hitboxWidth else hitboxWidth
+
+    private fun effectiveHeight(controller: PlatformerPhysicsController): Float =
+        if (useControllerHitbox) controller.hitboxHeight else hitboxHeight
+
+    private fun effectiveOffsetX(controller: PlatformerPhysicsController): Float =
+        if (useControllerHitbox) controller.hitboxOffsetX else hitboxOffsetX
+
+    private fun effectiveOffsetY(controller: PlatformerPhysicsController): Float =
+        if (useControllerHitbox) controller.hitboxOffsetY else hitboxOffsetY
+
     fun getHitbox(pos: Vec2): RectF {
         return RectF.fromTopLeft(pos.x + hitboxOffsetX, pos.y + hitboxOffsetY, hitboxWidth, hitboxHeight)
+    }
+
+    fun getHitbox(controller: PlatformerPhysicsController, pos: Vec2 = controller.position): RectF {
+        return RectF.fromTopLeft(
+            pos.x + effectiveOffsetX(controller),
+            pos.y + effectiveOffsetY(controller),
+            effectiveWidth(controller),
+            effectiveHeight(controller)
+        )
     }
 
     // --- Primary Resolution Pipeline ---
@@ -178,9 +210,12 @@ class PlatformerCollisionResolver(
 
         if (newVx == 0f) return emptyList()
 
+        val width = effectiveWidth(controller)
+        val height = effectiveHeight(controller)
+        val offsetX = effectiveOffsetX(controller)
         val targetX = controller.position.x + newVx * subDt
-        val currentBox = getHitbox(controller.position)
-        val targetBox = RectF.fromTopLeft(targetX + hitboxOffsetX, currentBox.top, hitboxWidth, hitboxHeight)
+        val currentBox = getHitbox(controller, controller.position)
+        val targetBox = RectF.fromTopLeft(targetX + offsetX, currentBox.top, width, height)
 
         val hits = TilemapCollisionQuery.queryHorizontal(layer, targetBox, newVx)
         return if (hits.isNotEmpty()) {
@@ -197,14 +232,16 @@ class PlatformerCollisionResolver(
         hits: List<TileCollisionHit>,
         newVx: Float
     ) {
+        val width = effectiveWidth(controller)
+        val offsetX = effectiveOffsetX(controller)
         if (newVx > 0f) {
             val minWallLeft = hits.minOf { it.bounds.left }
-            val clampedX = minWallLeft - hitboxWidth - hitboxOffsetX
+            val clampedX = minWallLeft - width - offsetX
             controller.position = Vec2(clampedX, controller.position.y)
             hits.forEach { onWallHit?.invoke(it.col, it.row, true) }
         } else {
             val maxWallRight = hits.maxOf { it.bounds.right }
-            val clampedX = maxWallRight - hitboxOffsetX
+            val clampedX = maxWallRight - offsetX
             controller.position = Vec2(clampedX, controller.position.y)
             hits.forEach { onWallHit?.invoke(it.col, it.row, false) }
         }
@@ -221,10 +258,13 @@ class PlatformerCollisionResolver(
         val newVy = controller.calculateVerticalVelocity(subDt)
         controller.velocity = Vec2(controller.velocityX, newVy)
 
-        val prevBottom = getHitbox(controller.position).bottom
+        val width = effectiveWidth(controller)
+        val height = effectiveHeight(controller)
+        val offsetY = effectiveOffsetY(controller)
+        val currentBox = getHitbox(controller, controller.position)
+        val prevBottom = currentBox.bottom
         val targetY = controller.position.y + newVy * subDt
-        val currentBox = getHitbox(controller.position)
-        val targetBox = RectF.fromTopLeft(currentBox.left, targetY + hitboxOffsetY, hitboxWidth, hitboxHeight)
+        val targetBox = RectF.fromTopLeft(currentBox.left, targetY + offsetY, width, height)
 
         val hits = TilemapCollisionQuery.queryVertical(layer, targetBox, newVy, prevBottom)
 
@@ -246,7 +286,7 @@ class PlatformerCollisionResolver(
         val groundHits = hits.filter { it.side == CollisionContactSide.GROUND }
         return if (groundHits.isNotEmpty()) {
             val highestGroundTop = groundHits.minOf { it.bounds.top }
-            val clampedY = highestGroundTop - hitboxHeight - hitboxOffsetY
+            val clampedY = highestGroundTop - effectiveHeight(controller) - effectiveOffsetY(controller)
             controller.landOnGround(clampedY)
             groundHits.forEach { onLand?.invoke(it.col, it.row) }
             VerticalStepResult(hits, isGrounded = true, hasBonkedCeiling = false)
@@ -267,7 +307,7 @@ class PlatformerCollisionResolver(
         val ceilingHits = hits.filter { it.side == CollisionContactSide.CEILING }
         return if (ceilingHits.isNotEmpty()) {
             val lowestCeilingBottom = ceilingHits.maxOf { it.bounds.bottom }
-            val clampedY = lowestCeilingBottom - hitboxOffsetY
+            val clampedY = lowestCeilingBottom - effectiveOffsetY(controller)
             controller.bonkCeiling(clampedY)
 
             val primaryHit = pickPrimaryCeilingTile(ceilingHits, targetBox)
@@ -296,7 +336,7 @@ class PlatformerCollisionResolver(
         layer: TilemapChunkLayer
     ): Boolean {
         if (layer.cols <= 0 || layer.rows <= 0) return false
-        val box = getHitbox(controller.position)
+        val box = getHitbox(controller, controller.position)
         val inset = 1f.coerceAtMost(box.width * 0.25f)
         val probeBox = RectF.fromTopLeft(
             box.left + inset,
@@ -325,6 +365,10 @@ class PlatformerCollisionResolver(
     }
 
     companion object {
+        const val DEFAULT_HITBOX_WIDTH = 14f
+        const val DEFAULT_HITBOX_HEIGHT = 16f
+        const val DEFAULT_HITBOX_OFFSET_X = 1f
+        const val DEFAULT_HITBOX_OFFSET_Y = 0f
         val DEFAULT = PlatformerCollisionResolver()
     }
 }

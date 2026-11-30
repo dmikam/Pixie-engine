@@ -2,7 +2,7 @@
 
 > **Module Scope:** `:app` (`com.example.platformer.ui.*`)  
 > **Target Release:** v0.7.0 (Step 8)  
-> **Status:** PENDING  
+> **Status:** ✅ COMPLETE (4/4)  
 > **Compliance:** `PixieGame` fluent builder DSL, AGENTS.md compliance, files < 500 lines, functions < 50 lines.
 
 ---
@@ -15,7 +15,7 @@ Implement the user interface and input layout adhering to the `PixieGame` fluent
 
 ## 🗺️ Tasks & Checklist
 
-- [ ] **Task 8.1: Implement NES D-Pad & Action Buttons in `SuperPixieControls.kt`**
+- [x] **Task 8.1: Implement NES D-Pad & Action Buttons in `SuperPixieControls.kt`**
   - **Target File:** `app/src/main/java/com/example/platformer/ui/SuperPixieControls.kt`
   - **Action:**
     - Provide factory functions returning `ArcadeButtonConfig`:
@@ -27,7 +27,7 @@ Implement the user interface and input layout adhering to the `PixieGame` fluent
       - `createPauseButton(coordinator)`: Micro top pause button (`Modifier.testTag("button_pause")`).
       - `createFloatingButtons(...)`: Floating customizable layout variant.
 
-- [ ] **Task 8.2: Implement Retro 8-Bit HUD in `SuperPixieHudComponents.kt`**
+- [x] **Task 8.2: Implement Retro 8-Bit HUD in `SuperPixieHudComponents.kt`**
   - **Target File:** `app/src/main/java/com/example/platformer/ui/SuperPixieHudComponents.kt`
   - **Action:**
     - Replicate the iconic NES top status bar:
@@ -39,7 +39,7 @@ Implement the user interface and input layout adhering to the `PixieGame` fluent
     - Responsive layout for portrait and landscape split-wings mode.
     - All sub-composables under 40 lines.
 
-- [ ] **Task 8.3: Implement Modals in `SuperPixieModals.kt`**
+- [x] **Task 8.3: Implement Modals in `SuperPixieModals.kt`**
   - **Target File:** `app/src/main/java/com/example/platformer/ui/SuperPixieModals.kt`
   - **Action:**
     - Extract dialog components into dedicated composables:
@@ -48,7 +48,7 @@ Implement the user interface and input layout adhering to the `PixieGame` fluent
       - `SuperPixieVictoryDialog`: Stage clear time bonus calculation, total score, and next level/hub buttons.
     - Keep coordinator file under 120 lines.
 
-- [ ] **Task 8.4: Assemble `SuperPixieGameScreen.kt` with Fluent `PixieGame` DSL**
+- [x] **Task 8.4: Assemble `SuperPixieGameScreen.kt` with Fluent `PixieGame` DSL**
   - **Target File:** `app/src/main/java/com/example/platformer/ui/SuperPixieGameScreen.kt`
   - **Action:**
     - Chain fluent configuration:

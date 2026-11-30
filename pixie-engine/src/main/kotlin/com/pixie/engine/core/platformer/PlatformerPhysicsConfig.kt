@@ -20,7 +20,9 @@ data class PlatformerPhysicsConfig(
     var jumpBufferDuration: Float = 0.10f,
     var maxFallSpeed: Float = 360f,
     var airAccelerationMultiplier: Float = 0.85f,
-    var minSkidSpeedThreshold: Float = 40f
+    var minSkidSpeedThreshold: Float = 40f,
+    var maxAirJumps: Int = 0,
+    var airJumpImpulse: Float? = null
 ) {
     /**
      * Fluent builder for setting walk and run maximum speeds.
@@ -44,6 +46,22 @@ data class PlatformerPhysicsConfig(
     fun withJump(impulse: Float, cutMultiplier: Float = 2.4f): PlatformerPhysicsConfig = apply {
         this.jumpImpulse = impulse
         this.jumpCutGravityMultiplier = cutMultiplier
+    }
+
+    /**
+     * Fluent builder for configuring double-jump support (1 mid-air jump).
+     */
+    fun withDoubleJump(enabled: Boolean = true, airJumpImpulse: Float? = null): PlatformerPhysicsConfig = apply {
+        this.maxAirJumps = if (enabled) 1 else 0
+        this.airJumpImpulse = airJumpImpulse
+    }
+
+    /**
+     * Fluent builder for configuring arbitrary mid-air jump counts (e.g. double/triple jump).
+     */
+    fun withAirJumps(maxAirJumps: Int, airJumpImpulse: Float? = null): PlatformerPhysicsConfig = apply {
+        this.maxAirJumps = maxAirJumps.coerceAtLeast(0)
+        this.airJumpImpulse = airJumpImpulse
     }
 
     /**

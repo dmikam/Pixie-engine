@@ -1,10 +1,9 @@
 package com.example.raptor.ui
 
-import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,21 +14,64 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.raptor.RaptorGameCoordinator
 import com.pixie.android.audio.AndroidSoundPoolAudioAdapter
-import com.pixie.android.haptic.AndroidHapticAdapter
 import com.pixie.android.input.ArcadeButtonConfig
 import com.pixie.android.ui.PixieGame
+import com.pixie.android.ui.PixieGameSession
+import com.pixie.android.ui.rememberPixieGameSession
 import com.pixie.engine.core.context.DifficultyPreset
 import com.pixie.engine.core.ports.AudioEvent
-import com.pixie.engine.core.ports.HapticFeedbackType
 
 enum class RaptorScreenMode {
     TITLE, BRIEFING, TERMINAL_SHOP, COMBAT
 }
+
+@Immutable
+data class RaptorCombatUiState(
+    val selectedDifficulty: DifficultyPreset,
+    val currentLevelIndex: Int,
+    val levelName: String,
+    val targetDistance: Float,
+    val isPaused: Boolean,
+    val isGameOver: Boolean,
+    val isVictory: Boolean,
+    val isSoundEnabled: Boolean,
+    val isHapticEnabled: Boolean,
+    val isAutoFire: Boolean,
+    val score: Long,
+    val hullHp: Float,
+    val shieldHp: Float,
+    val missilesLeft: Int,
+    val bombsLeft: Int,
+    val weaponTier: Int,
+    val activeWeaponId: String,
+    val unlockedWeapons: List<String>,
+    val activePerks: List<String>,
+    val levelDistance: Float
+)
+
+@Immutable
+data class RaptorCombatActions(
+    val onPauseClick: () -> Unit,
+    val onBackClick: () -> Unit,
+    val onExitToTitle: () -> Unit,
+    val onResume: () -> Unit,
+    val onRestart: () -> Unit,
+    val onGoToHangar: () -> Unit,
+    val onNextLevel: () -> Unit,
+    val onToggleAutoFire: () -> Unit,
+    val onCycleWeapon: () -> Unit,
+    val onSelectWeapon: (String) -> Unit,
+    val onFireMissiles: () -> Unit,
+    val onTriggerBomb: () -> Unit,
+    val onToggleSound: (Boolean) -> Unit,
+    val onToggleHaptic: (Boolean) -> Unit,
+    val onSelectDifficulty: (DifficultyPreset) -> Unit,
+    val onSelectLevel: (Int) -> Unit,
+    val onSyncHud: () -> Unit
+)
 
 private class RaptorCombatButtons(
     val autoFireBtn: ArcadeButtonConfig,
@@ -45,26 +87,31 @@ fun RaptorGameScreen(
     onExitToMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val audioAdapter = remember { AndroidSoundPoolAudioAdapter(context) }
-    val hapticAdapter = remember { AndroidHapticAdapter(context) }
     var selectedDifficulty by remember { mutableStateOf(DifficultyPreset.MEDIUM) }
     var currentLevelIndex by remember { mutableIntStateOf(1) }
-    val coordinator = remember {
-        RaptorGameCoordinator(audioAdapter, hapticAdapter, selectedDifficulty = selectedDifficulty, currentLevelIndex = currentLevelIndex)
-    }
-
     var currentScreenMode by remember { mutableStateOf(RaptorScreenMode.TITLE) }
     var isPaused by remember { mutableStateOf(false) }
     var isGameOver by remember { mutableStateOf(false) }
     var isVictory by remember { mutableStateOf(false) }
-    var isSoundEnabled by remember { mutableStateOf(!audioAdapter.isMuted) }
-    var isHapticEnabled by remember { mutableStateOf(hapticAdapter.isEnabled) }
 
-    HandleRaptorBack(currentScreenMode, isPaused, isGameOver, isVictory, onExitToMenu) {
-        mode, pause, over, vic -> currentScreenMode = mode; isPaused = pause; isGameOver = over; isVictory = vic
+    val session = rememberPixieGameSession(
+        engine = { it.engine },
+        autoStartEngine = false,
+        isGameplayActive = { currentScreenMode == RaptorScreenMode.COMBAT && !isPaused && !isGameOver && !isVictory }
+    ) { audio, haptic, input ->
+        RaptorGameCoordinator(
+            audio = audio,
+            haptics = haptic,
+            inputAdapter = input,
+            selectedDifficulty = selectedDifficulty,
+            currentLevelIndex = currentLevelIndex
+        )
     }
+    val coordinator = session.coordinator
 
+    HandleRaptorBack(session, currentScreenMode, isPaused, isGameOver, isVictory, onExitToMenu) { mode, pause, over, vic ->
+        currentScreenMode = mode; isPaused = pause; isGameOver = over; isVictory = vic
+    }
     coordinator.onGameOver = { isGameOver = true }
     coordinator.onVictory = { isVictory = true }
 
@@ -72,41 +119,67 @@ fun RaptorGameScreen(
         if (currentScreenMode == RaptorScreenMode.COMBAT && !isPaused && !isGameOver && !isVictory) coordinator.engine.start()
         else coordinator.engine.pause()
     }
-    DisposableEffect(Unit) { onDispose { coordinator.engine.stop(); audioAdapter.release() } }
 
+    RaptorScreenContent(
+        session, currentScreenMode, selectedDifficulty, currentLevelIndex,
+        isPaused, isGameOver, isVictory, onExitToMenu,
+        { currentScreenMode = it }, { isPaused = it }, { isGameOver = it }, { isVictory = it },
+        { selectedDifficulty = it }, { currentLevelIndex = it },
+        modifier
+    )
+}
+
+@Composable
+private fun RaptorScreenContent(
+    session: PixieGameSession<RaptorGameCoordinator>,
+    currentScreenMode: RaptorScreenMode,
+    selectedDifficulty: DifficultyPreset,
+    currentLevelIndex: Int,
+    isPaused: Boolean,
+    isGameOver: Boolean,
+    isVictory: Boolean,
+    onExitToMenu: () -> Unit,
+    onSetMode: (RaptorScreenMode) -> Unit,
+    onSetPaused: (Boolean) -> Unit,
+    onSetGameOver: (Boolean) -> Unit,
+    onSetVictory: (Boolean) -> Unit,
+    onSetDifficulty: (DifficultyPreset) -> Unit,
+    onSetLevel: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val coordinator = session.coordinator
+    val audioAdapter = session.audioAdapter
     when (currentScreenMode) {
         RaptorScreenMode.TITLE -> RaptorIntroTitleScreen(
-            audioAdapter, { currentScreenMode = RaptorScreenMode.BRIEFING },
-            { currentScreenMode = RaptorScreenMode.TERMINAL_SHOP },
-            { currentScreenMode = RaptorScreenMode.BRIEFING }, onExitToMenu, modifier
+            audioAdapter, { onSetMode(RaptorScreenMode.BRIEFING) },
+            { onSetMode(RaptorScreenMode.TERMINAL_SHOP) },
+            { onSetMode(RaptorScreenMode.BRIEFING) }, onExitToMenu, modifier
         )
         RaptorScreenMode.BRIEFING -> RaptorBriefingScreen(
             selectedDifficulty, currentLevelIndex, coordinator.engine.context.credits, audioAdapter,
-            { selectedDifficulty = it; coordinator.setDifficulty(it) },
-            { currentLevelIndex = it; coordinator.setLevel(it) },
-            { coordinator.setupGame(); currentScreenMode = RaptorScreenMode.COMBAT },
-            { currentScreenMode = RaptorScreenMode.TERMINAL_SHOP },
-            { currentScreenMode = RaptorScreenMode.TITLE }, modifier
+            { onSetDifficulty(it); coordinator.setDifficulty(it) },
+            { onSetLevel(it); coordinator.setLevel(it) },
+            { coordinator.setupGame(); onSetMode(RaptorScreenMode.COMBAT) },
+            { onSetMode(RaptorScreenMode.TERMINAL_SHOP) },
+            { onSetMode(RaptorScreenMode.TITLE) }, modifier
         )
         RaptorScreenMode.TERMINAL_SHOP -> RaptorTerminalShopScreen(
             coordinator, audioAdapter,
-            { coordinator.setupGame(); currentScreenMode = RaptorScreenMode.COMBAT },
-            { currentScreenMode = RaptorScreenMode.TITLE }, modifier
+            { coordinator.setupGame(); onSetMode(RaptorScreenMode.COMBAT) },
+            { onSetMode(RaptorScreenMode.TITLE) }, modifier
         )
         RaptorScreenMode.COMBAT -> RaptorCombatScreen(
-            coordinator, audioAdapter, hapticAdapter, selectedDifficulty, currentLevelIndex,
-            isPaused, isGameOver, isVictory, isSoundEnabled, isHapticEnabled, onExitToMenu,
-            onSetMode = { currentScreenMode = it }, onSetPaused = { isPaused = it },
-            onSetGameOver = { isGameOver = it }, onSetVictory = { isVictory = it },
-            onSetSound = { isSoundEnabled = it }, onSetHaptic = { isHapticEnabled = it },
-            onSetDifficulty = { selectedDifficulty = it }, onSetLevel = { currentLevelIndex = it },
-            modifier = modifier
+            session, selectedDifficulty, currentLevelIndex,
+            isPaused, isGameOver, isVictory,
+            onExitToMenu, onSetMode, onSetPaused, onSetGameOver, onSetVictory,
+            onSetDifficulty, onSetLevel, modifier
         )
     }
 }
 
 @Composable
 private fun HandleRaptorBack(
+    session: PixieGameSession<RaptorGameCoordinator>,
     mode: RaptorScreenMode, isPaused: Boolean, isGameOver: Boolean, isVictory: Boolean,
     onExitToMenu: () -> Unit, onUpdate: (RaptorScreenMode, Boolean, Boolean, Boolean) -> Unit
 ) {
@@ -114,47 +187,34 @@ private fun HandleRaptorBack(
         when (mode) {
             RaptorScreenMode.TITLE -> onExitToMenu()
             RaptorScreenMode.BRIEFING, RaptorScreenMode.TERMINAL_SHOP -> onUpdate(RaptorScreenMode.TITLE, false, false, false)
-            RaptorScreenMode.COMBAT -> {
-                if (!isPaused && !isGameOver && !isVictory) onUpdate(RaptorScreenMode.COMBAT, true, false, false)
-                else onUpdate(RaptorScreenMode.TERMINAL_SHOP, false, false, false)
-            }
+            RaptorScreenMode.COMBAT -> session.handleBack(
+                isGameplayActive = !isPaused && !isGameOver && !isVictory,
+                onPause = { onUpdate(RaptorScreenMode.COMBAT, true, false, false) },
+                onExit = { onUpdate(RaptorScreenMode.TERMINAL_SHOP, false, false, false) }
+            )
         }
     }
 }
 
 @Composable
 private fun rememberRaptorButtons(
-    coordinator: RaptorGameCoordinator,
-    weaponTier: Int,
-    activeWeaponId: String,
-    unlockedCount: Int,
-    missilesLeft: Int,
-    bombsLeft: Int,
-    audioAdapter: AndroidSoundPoolAudioAdapter,
-    onSetPaused: (Boolean) -> Unit
+    uiState: RaptorCombatUiState,
+    actions: RaptorCombatActions
 ): RaptorCombatButtons {
-    val autoFireBtn = remember(coordinator.isAutoFireEnabled, weaponTier) {
-        RaptorControls.createAutoFireButton(coordinator.isAutoFireEnabled, weaponTier) {
-            coordinator.isAutoFireEnabled = !coordinator.isAutoFireEnabled
-            audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-        }
+    val autoFireBtn = remember(uiState.isAutoFire, uiState.weaponTier, actions) {
+        RaptorControls.createAutoFireButton(uiState.isAutoFire, uiState.weaponTier, actions.onToggleAutoFire)
     }
-    val weaponBtn = remember(activeWeaponId, unlockedCount) {
-        RaptorControls.createWeaponSwitchButton(activeWeaponId, unlockedCount) {
-            coordinator.cycleWeapon()
-        }
+    val weaponBtn = remember(uiState.activeWeaponId, uiState.unlockedWeapons.size, actions) {
+        RaptorControls.createWeaponSwitchButton(uiState.activeWeaponId, uiState.unlockedWeapons.size, actions.onCycleWeapon)
     }
-    val missileBtn = remember(missilesLeft) {
-        RaptorControls.createMissileButton(missilesLeft) { coordinator.fireSecondaryMissiles() }
+    val missileBtn = remember(uiState.missilesLeft, actions) {
+        RaptorControls.createMissileButton(uiState.missilesLeft, actions.onFireMissiles)
     }
-    val bombBtn = remember(bombsLeft) {
-        RaptorControls.createMegaBombButton(bombsLeft) { coordinator.triggerMegaBomb() }
+    val bombBtn = remember(uiState.bombsLeft, actions) {
+        RaptorControls.createMegaBombButton(uiState.bombsLeft, actions.onTriggerBomb)
     }
-    val pauseBtn = remember {
-        RaptorControls.createPauseButton {
-            audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-            onSetPaused(true)
-        }
+    val pauseBtn = remember(actions) {
+        RaptorControls.createPauseButton(actions.onPauseClick)
     }
     val floatingBtns = remember(autoFireBtn, weaponBtn, missileBtn, bombBtn) {
         RaptorControls.createFloatingButtons(autoFireBtn, missileBtn, bombBtn, pauseBtn = null, weaponBtn = weaponBtn)
@@ -166,27 +226,22 @@ private fun rememberRaptorButtons(
 
 @Composable
 fun RaptorCombatScreen(
-    coordinator: RaptorGameCoordinator,
-    audioAdapter: AndroidSoundPoolAudioAdapter,
-    hapticAdapter: AndroidHapticAdapter,
+    session: PixieGameSession<RaptorGameCoordinator>,
     selectedDifficulty: DifficultyPreset,
     currentLevelIndex: Int,
     isPaused: Boolean,
     isGameOver: Boolean,
     isVictory: Boolean,
-    isSoundEnabled: Boolean,
-    isHapticEnabled: Boolean,
     onExitToMenu: () -> Unit,
     onSetMode: (RaptorScreenMode) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onSetGameOver: (Boolean) -> Unit,
     onSetVictory: (Boolean) -> Unit,
-    onSetSound: (Boolean) -> Unit,
-    onSetHaptic: (Boolean) -> Unit,
     onSetDifficulty: (DifficultyPreset) -> Unit,
     onSetLevel: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coordinator = session.coordinator
     var score by remember { mutableLongStateOf(0L) }
     var hullHp by remember { mutableFloatStateOf(100f) }
     var shieldHp by remember { mutableFloatStateOf(100f) }
@@ -197,193 +252,200 @@ fun RaptorCombatScreen(
     var unlockedWeapons by remember { mutableStateOf(coordinator.unlockedWeapons.toList()) }
     var activePerksList by remember { mutableStateOf(listOf<String>()) }
     var levelDistance by remember { mutableFloatStateOf(0f) }
+    var isAutoFire by remember { mutableStateOf(coordinator.isAutoFireEnabled) }
 
-    val btns = rememberRaptorButtons(
-        coordinator, weaponTier, activeWeaponId, unlockedWeapons.size, missilesLeft, bombsLeft, audioAdapter, onSetPaused
+    val uiState = RaptorCombatUiState(
+        selectedDifficulty = selectedDifficulty, currentLevelIndex = currentLevelIndex,
+        levelName = coordinator.currentLevel.name, targetDistance = coordinator.currentLevel.targetDistance,
+        isPaused = isPaused, isGameOver = isGameOver, isVictory = isVictory,
+        isSoundEnabled = session.isSoundEnabled, isHapticEnabled = session.isHapticEnabled, isAutoFire = isAutoFire,
+        score = score, hullHp = hullHp, shieldHp = shieldHp, missilesLeft = missilesLeft, bombsLeft = bombsLeft,
+        weaponTier = weaponTier, activeWeaponId = activeWeaponId, unlockedWeapons = unlockedWeapons,
+        activePerks = activePerksList, levelDistance = levelDistance
     )
-
-    RaptorPixieGameView(
-        coordinator, audioAdapter, hapticAdapter, selectedDifficulty, currentLevelIndex,
-        isPaused, isGameOver, isVictory, isSoundEnabled, isHapticEnabled,
-        score, hullHp, shieldHp, missilesLeft, bombsLeft, weaponTier, activeWeaponId, unlockedWeapons,
-        activePerksList, levelDistance,
-        btns.autoFireBtn, btns.weaponBtn, btns.missileBtn, btns.bombBtn, btns.pauseBtn, btns.floatingBtns,
-        onExitToMenu, onSetMode, onSetPaused, onSetGameOver, onSetVictory,
-        onSetSound, onSetHaptic, onSetDifficulty, onSetLevel,
-        onSyncHud = {
-            score = coordinator.engine.context.score
-            hullHp = coordinator.playerShip.hull
-            shieldHp = coordinator.playerShip.shield
-            missilesLeft = coordinator.playerShip.missileSalvoes
-            bombsLeft = coordinator.playerShip.megaBombs
-            weaponTier = coordinator.playerShip.weaponTier
-            activeWeaponId = coordinator.playerShip.activeWeaponId
-            unlockedWeapons = coordinator.unlockedWeapons.toList()
-            activePerksList = coordinator.engine.context.activePerks.toList()
-            levelDistance = coordinator.engine.context.distance
-        },
-        modifier = modifier
-    )
+    val actions = rememberRaptorCombatActions(
+        session, currentLevelIndex, onExitToMenu, onSetMode, onSetPaused,
+        onSetGameOver, onSetVictory, onSetDifficulty, onSetLevel, { isAutoFire = it }
+    ) {
+        score = coordinator.engine.context.score; hullHp = coordinator.playerShip.hull; shieldHp = coordinator.playerShip.shield
+        missilesLeft = coordinator.playerShip.missileSalvoes; bombsLeft = coordinator.playerShip.megaBombs
+        weaponTier = coordinator.playerShip.weaponTier; activeWeaponId = coordinator.playerShip.activeWeaponId
+        unlockedWeapons = coordinator.unlockedWeapons.toList(); activePerksList = coordinator.engine.context.activePerks.toList()
+        levelDistance = coordinator.engine.context.distance; isAutoFire = coordinator.isAutoFireEnabled
+    }
+    val buttons = rememberRaptorButtons(uiState, actions)
+    RaptorPixieGameView(session, uiState, actions, buttons, modifier)
 }
 
 @Composable
-private fun RaptorPixieGameView(
-    coordinator: RaptorGameCoordinator,
-    audioAdapter: AndroidSoundPoolAudioAdapter,
-    hapticAdapter: AndroidHapticAdapter,
-    selectedDifficulty: DifficultyPreset,
+private fun rememberRaptorCombatActions(
+    session: PixieGameSession<RaptorGameCoordinator>,
     currentLevelIndex: Int,
-    isPaused: Boolean,
-    isGameOver: Boolean,
-    isVictory: Boolean,
-    isSoundEnabled: Boolean,
-    isHapticEnabled: Boolean,
-    score: Long,
-    hullHp: Float,
-    shieldHp: Float,
-    missilesLeft: Int,
-    bombsLeft: Int,
-    weaponTier: Int,
-    activeWeaponId: String,
-    unlockedWeapons: List<String>,
-    activePerksList: List<String>,
-    levelDistance: Float,
-    autoFireBtn: ArcadeButtonConfig,
-    weaponBtn: ArcadeButtonConfig,
-    missileBtn: ArcadeButtonConfig,
-    bombBtn: ArcadeButtonConfig,
-    pauseBtn: ArcadeButtonConfig,
-    floatingBtns: List<ArcadeButtonConfig>,
     onExitToMenu: () -> Unit,
     onSetMode: (RaptorScreenMode) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onSetGameOver: (Boolean) -> Unit,
     onSetVictory: (Boolean) -> Unit,
-    onSetSound: (Boolean) -> Unit,
-    onSetHaptic: (Boolean) -> Unit,
     onSetDifficulty: (DifficultyPreset) -> Unit,
     onSetLevel: (Int) -> Unit,
-    onSyncHud: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val topHud: @Composable () -> Unit = {
-        RaptorTopHud(
-            score = score, levelName = coordinator.currentLevel.name, difficulty = selectedDifficulty,
-            distance = levelDistance, targetDistance = coordinator.currentLevel.targetDistance,
-            activeWeaponId = activeWeaponId, weaponTier = weaponTier,
-            onPauseClick = { audioAdapter.playSound(AudioEvent.BUTTON_CLICK); onSetPaused(true) },
-            onBackClick = { audioAdapter.playSound(AudioEvent.BUTTON_CLICK); onExitToMenu() }
-        )
-    }
-    val bottomDeck: @Composable () -> Unit = {
-        RaptorBottomControls(
-            isAutoFire = coordinator.isAutoFireEnabled,
-            weaponTier = weaponTier,
-            activeWeaponId = activeWeaponId,
-            unlockedWeapons = unlockedWeapons,
-            missilesLeft = missilesLeft,
-            bombsLeft = bombsLeft,
-            activePerks = activePerksList,
+    onToggleAutoFireState: (Boolean) -> Unit,
+    onSyncHud: () -> Unit
+): RaptorCombatActions {
+    val coordinator = session.coordinator
+    val audioAdapter: AndroidSoundPoolAudioAdapter = session.audioAdapter
+    return remember(session, currentLevelIndex) {
+        RaptorCombatActions(
+            onPauseClick = { session.playClickIfEnabled(); onSetPaused(true) },
+            onBackClick = { session.playClickIfEnabled(); onExitToMenu() },
+            onExitToTitle = { session.playClickIfEnabled(); onSetPaused(false); onSetGameOver(false); onSetVictory(false); onSetMode(RaptorScreenMode.TITLE) },
+            onResume = { session.playClickIfEnabled(); onSetPaused(false) },
+            onRestart = { session.playClickIfEnabled(); coordinator.setupGame(); onSetPaused(false); onSetGameOver(false) },
+            onGoToHangar = { session.playClickIfEnabled(); onSetPaused(false); onSetGameOver(false); onSetVictory(false); onSetMode(RaptorScreenMode.TERMINAL_SHOP) },
+            onNextLevel = {
+                val nextLvl = currentLevelIndex + 1
+                onSetLevel(nextLvl); coordinator.setLevel(nextLvl)
+                onSetVictory(false); onSetMode(RaptorScreenMode.TERMINAL_SHOP)
+            },
             onToggleAutoFire = {
-                coordinator.isAutoFireEnabled = !coordinator.isAutoFireEnabled
+                val next = !coordinator.isAutoFireEnabled
+                coordinator.isAutoFireEnabled = next
+                onToggleAutoFireState(next)
                 audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
             },
-            onCycleWeapon = { coordinator.cycleWeapon() },
-            onSelectWeapon = { coordinator.switchWeapon(it) },
-            onFireMissiles = { coordinator.fireSecondaryMissiles() },
-            onTriggerBomb = { coordinator.triggerMegaBomb() }
+            onCycleWeapon = { coordinator.cycleWeapon(); onSyncHud() },
+            onSelectWeapon = { coordinator.switchWeapon(it); onSyncHud() },
+            onFireMissiles = { coordinator.fireSecondaryMissiles(); onSyncHud() },
+            onTriggerBomb = { coordinator.triggerMegaBomb(); onSyncHud() },
+            onToggleSound = { enabled -> session.setSoundEnabled(enabled) },
+            onToggleHaptic = { enabled -> session.setHapticEnabled(enabled) },
+            onSelectDifficulty = { diff -> session.playClickIfEnabled(); onSetDifficulty(diff); coordinator.setDifficulty(diff) },
+            onSelectLevel = { lvl -> session.playClickIfEnabled(); onSetLevel(lvl); coordinator.setLevel(lvl) },
+            onSyncHud = onSyncHud
         )
     }
+}
+
+@Composable
+private fun RaptorPixieGameView(
+    session: PixieGameSession<RaptorGameCoordinator>,
+    uiState: RaptorCombatUiState,
+    actions: RaptorCombatActions,
+    buttons: RaptorCombatButtons,
+    modifier: Modifier = Modifier
+) {
+    val coordinator = session.coordinator
+    val topHud: @Composable () -> Unit = { RaptorCombatTopHud(uiState, actions) }
+    val bottomDeck: @Composable () -> Unit = { RaptorCombatBottomDeck(uiState, actions) }
 
     PixieGame(coordinator.engine)
-        .input(coordinator.inputAdapter)
-        .haptic(hapticAdapter)
+        .session(session)
         .onVirtualDragStart { vx, vy -> coordinator.handleDragStart(vx, vy) }
         .onVirtualDragDelta { dx, dy -> coordinator.movePlayer(dx, dy) }
         .onFrameTick { dt ->
-            if (!isPaused && !isGameOver && !isVictory) {
+            if (!uiState.isPaused && !uiState.isGameOver && !uiState.isVictory) {
                 coordinator.update(dt)
-                onSyncHud()
+                actions.onSyncHud()
             }
         }
         .portrait {
-            arcadeCabinet(
-                topBar = topHud,
-                bottomDeck = bottomDeck
-            )
-        }
-        .landscape {
-            topStatusBar(topHud)
-            splitWings(
-                leftWing = { RaptorLandscapeLeftWing(shieldHp, hullHp, autoFireBtn, weaponBtn) },
-                rightWing = { RaptorLandscapeRightWing(missileBtn, bombBtn, pauseBtn) },
-                floatingButtons = floatingBtns
-            )
-        }
-        .canvasOverlay {
-            val config = LocalConfiguration.current
-            if (config.orientation != Configuration.ORIENTATION_LANDSCAPE) {
-                RaptorIntegrityGauges(shieldHp, hullHp, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+            arcadeCabinet(topBar = topHud, bottomDeck = bottomDeck)
+            canvasOverlay {
+                RaptorIntegrityGauges(
+                    shieldHp = uiState.shieldHp,
+                    hullHp = uiState.hullHp,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 12.dp)
+                )
             }
         }
-        .overlays {
-            RaptorCombatModalsOverlay(
-                isPaused, isGameOver, isVictory, selectedDifficulty, isSoundEnabled, isHapticEnabled,
-                currentLevelIndex, score, coordinator, audioAdapter, hapticAdapter,
-                onSetMode, onSetPaused, onSetGameOver, onSetVictory, onSetSound, onSetHaptic, onSetDifficulty, onSetLevel
+        .landscape {
+            splitWings(
+                leftWing = {
+                    RaptorLandscapeLeftWing(
+                        uiState = uiState,
+                        onBackClick = actions.onBackClick,
+                        autoFireBtn = buttons.autoFireBtn,
+                        weaponBtn = buttons.weaponBtn
+                    )
+                },
+                rightWing = {
+                    RaptorLandscapeRightWing(
+                        uiState = uiState,
+                        missileBtn = buttons.missileBtn,
+                        bombBtn = buttons.bombBtn,
+                        pauseBtn = buttons.pauseBtn
+                    )
+                },
+                floatingButtons = buttons.floatingBtns
             )
         }
+        .overlays { RaptorCombatModalsOverlay(uiState, actions) }
         .Render(modifier = modifier)
 }
 
 @Composable
+private fun RaptorCombatTopHud(
+    uiState: RaptorCombatUiState,
+    actions: RaptorCombatActions
+) {
+    RaptorTopHud(
+        score = uiState.score,
+        levelName = uiState.levelName,
+        difficulty = uiState.selectedDifficulty,
+        distance = uiState.levelDistance,
+        targetDistance = uiState.targetDistance,
+        activeWeaponId = uiState.activeWeaponId,
+        weaponTier = uiState.weaponTier,
+        onPauseClick = actions.onPauseClick,
+        onBackClick = actions.onBackClick
+    )
+}
+
+@Composable
+private fun RaptorCombatBottomDeck(
+    uiState: RaptorCombatUiState,
+    actions: RaptorCombatActions
+) {
+    RaptorBottomControls(
+        isAutoFire = uiState.isAutoFire,
+        weaponTier = uiState.weaponTier,
+        activeWeaponId = uiState.activeWeaponId,
+        unlockedWeapons = uiState.unlockedWeapons,
+        missilesLeft = uiState.missilesLeft,
+        bombsLeft = uiState.bombsLeft,
+        activePerks = uiState.activePerks,
+        onToggleAutoFire = actions.onToggleAutoFire,
+        onCycleWeapon = actions.onCycleWeapon,
+        onSelectWeapon = actions.onSelectWeapon,
+        onFireMissiles = actions.onFireMissiles,
+        onTriggerBomb = actions.onTriggerBomb
+    )
+}
+
+@Composable
 private fun RaptorCombatModalsOverlay(
-    isPaused: Boolean, isGameOver: Boolean, isVictory: Boolean, selectedDifficulty: DifficultyPreset,
-    isSoundEnabled: Boolean, isHapticEnabled: Boolean, currentLevelIndex: Int, score: Long,
-    coordinator: RaptorGameCoordinator, audioAdapter: AndroidSoundPoolAudioAdapter, hapticAdapter: AndroidHapticAdapter,
-    onSetMode: (RaptorScreenMode) -> Unit, onSetPaused: (Boolean) -> Unit, onSetGameOver: (Boolean) -> Unit,
-    onSetVictory: (Boolean) -> Unit, onSetSound: (Boolean) -> Unit, onSetHaptic: (Boolean) -> Unit,
-    onSetDifficulty: (DifficultyPreset) -> Unit, onSetLevel: (Int) -> Unit
+    uiState: RaptorCombatUiState,
+    actions: RaptorCombatActions
 ) {
     RaptorModals(
-        isPaused = isPaused, isGameOver = isGameOver, isVictory = isVictory,
-        selectedDifficulty = selectedDifficulty, isSoundEnabled = isSoundEnabled, isHapticEnabled = isHapticEnabled,
-        currentLevelIndex = currentLevelIndex, currentScore = score, levelName = coordinator.currentLevel.name,
-        onResume = { if (isSoundEnabled) audioAdapter.playSound(AudioEvent.BUTTON_CLICK); onSetPaused(false) },
-        onRestart = {
-            if (isSoundEnabled) audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-            coordinator.setupGame(); onSetPaused(false); onSetGameOver(false)
-        },
-        onGoToHangar = {
-            if (isSoundEnabled) audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-            onSetPaused(false); onSetGameOver(false); onSetVictory(false)
-            onSetMode(RaptorScreenMode.TERMINAL_SHOP)
-        },
-        onNextLevel = {
-            val nextLvl = currentLevelIndex + 1
-            onSetLevel(nextLvl); coordinator.setLevel(nextLvl)
-            onSetVictory(false); onSetMode(RaptorScreenMode.TERMINAL_SHOP)
-        },
-        onExitToTitle = {
-            if (isSoundEnabled) audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-            onSetPaused(false); onSetGameOver(false); onSetVictory(false)
-            onSetMode(RaptorScreenMode.TITLE)
-        },
-        onToggleSound = { enabled ->
-            onSetSound(enabled); audioAdapter.isMuted = !enabled
-            if (enabled) audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-        },
-        onToggleHaptic = { enabled ->
-            onSetHaptic(enabled); hapticAdapter.isEnabled = enabled
-            if (enabled) hapticAdapter.trigger(HapticFeedbackType.LIGHT)
-        },
-        onSelectDifficulty = { diff ->
-            if (isSoundEnabled) audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-            onSetDifficulty(diff); coordinator.setDifficulty(diff)
-        },
-        onSelectLevel = { lvl ->
-            if (isSoundEnabled) audioAdapter.playSound(AudioEvent.BUTTON_CLICK)
-            onSetLevel(lvl); coordinator.setLevel(lvl)
-        }
+        isPaused = uiState.isPaused,
+        isGameOver = uiState.isGameOver,
+        isVictory = uiState.isVictory,
+        selectedDifficulty = uiState.selectedDifficulty,
+        isSoundEnabled = uiState.isSoundEnabled,
+        isHapticEnabled = uiState.isHapticEnabled,
+        currentLevelIndex = uiState.currentLevelIndex,
+        currentScore = uiState.score,
+        levelName = uiState.levelName,
+        onResume = actions.onResume,
+        onRestart = actions.onRestart,
+        onGoToHangar = actions.onGoToHangar,
+        onNextLevel = actions.onNextLevel,
+        onExitToTitle = actions.onExitToTitle,
+        onToggleSound = actions.onToggleSound,
+        onToggleHaptic = actions.onToggleHaptic,
+        onSelectDifficulty = actions.onSelectDifficulty,
+        onSelectLevel = actions.onSelectLevel
     )
 }

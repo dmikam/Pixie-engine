@@ -1,14 +1,10 @@
-package com.example.platformer.world
+package com.pixie.engine.core.platformer
 
-import com.example.platformer.entities.KoopaEnemy
 import com.pixie.engine.core.context.GameContext
 import com.pixie.engine.core.entity.PixieObject
 import com.pixie.engine.core.math.RectF
 import com.pixie.engine.core.math.Vec2
 import com.pixie.engine.core.particle.ParticleLayer
-import com.pixie.engine.core.platformer.PlatformerEnemy
-import com.pixie.engine.core.platformer.PlatformerEnemyState
-import com.pixie.engine.core.platformer.PlayerTier
 import com.pixie.engine.core.ports.AudioEvent
 import com.pixie.engine.core.ports.AudioPort
 
@@ -70,14 +66,15 @@ sealed class CombatCollisionResult {
 }
 
 /**
- * High-performance collision resolver for authentic NES platformer combat dynamics.
+ * High-performance collision resolver for platformer stomp and shell combat dynamics.
  *
- * Resolves:
+ * Uses [Stompable] and [ShellKickable] capabilities on [PlatformerEnemy] to resolve:
  * - Stomp (Top Hit): Landing on enemy while falling down triggers squashing/retracting,
  *   rebound impulse, audio event, and hit spark particles.
- * - Lateral Contact (Damage): Touching enemy sides or bottom damages or defeats player,
- *   or kicks stationary shells.
- * - Enemy-vs-Enemy Contact: Sliding shells defeat walking enemies; patrolling walkers bounce.
+ * - Lateral Contact: Touching enemy sides or bottom damages/defeats player, triggers crate shield,
+ *   or kicks stationary shells with kick-safety grace window.
+ * - Enemy-vs-Enemy Contact: Sliding shells defeat walking enemies with chain scoring;
+ *   patrolling walkers bounce off each other.
  */
 class PlatformerCombatSystem(
     var particleLayer: ParticleLayer? = null,
@@ -89,8 +86,6 @@ class PlatformerCombatSystem(
     var onPlayerDefeated: ((enemy: PlatformerEnemy) -> Unit)? = null
     var onCrateDefended: ((enemy: PlatformerEnemy) -> Unit)? = null
     var onPlaySound: ((soundKey: String) -> Unit)? = null
-
-    // --- Fluent Configuration Builders ---
 
     fun withParticleLayer(layer: ParticleLayer): PlatformerCombatSystem = apply {
         this.particleLayer = layer
@@ -124,8 +119,6 @@ class PlatformerCombatSystem(
         this.onPlaySound = listener
     }
 
-    // --- Core Collision Resolution ---
-
     fun resolvePlayerEnemyCollision(
         player: PlatformerCombatPlayer,
         enemy: PlatformerEnemy,
@@ -144,7 +137,7 @@ class PlatformerCombatSystem(
         val isFalling = player.velocityY > 0f
         val isAboveEnemyTop = playerBox.bottom <= enemyBox.top + STOMP_OVERLAP_TOLERANCE_Y
 
-        return if (isFalling && isAboveEnemyTop) {
+        return if (isFalling && isAboveEnemyTop && enemy.isStompable) {
             handleStomp(player, enemy, playerBox, enemyBox, context)
         } else {
             handleLateralHit(player, enemy, playerBox, enemyBox, context)
@@ -184,11 +177,11 @@ class PlatformerCombatSystem(
         enemyBox: RectF,
         context: GameContext?
     ): CombatCollisionResult {
-        if (enemy.canBeKicked || enemy.state == PlatformerEnemyState.SHELL_STATIONARY) {
+        if (enemy.canBeKicked) {
             return kickStationaryShell(player, enemy, playerBox, enemyBox, context)
         }
 
-        if (enemy is KoopaEnemy && enemy.kickSafetyTimer > 0f && enemy.lastKicker === player) {
+        if (enemy.shouldIgnoreKickerContact(player)) {
             return CombatCollisionResult.None
         }
 
@@ -217,7 +210,7 @@ class PlatformerCombatSystem(
         context: GameContext?
     ): CombatCollisionResult {
         val kickDir = if (playerBox.centerX <= enemyBox.centerX) 1f else -1f
-        enemy.kickShell(kickDir, player as? PixieObject, context)
+        enemy.kickShell(kickDir, player, context)
         audioPort?.playSound(AudioEvent.HIT)
         onPlaySound?.invoke("kick")
         onShellKicked?.invoke(enemy, kickDir)
@@ -245,8 +238,6 @@ class PlatformerCombatSystem(
             CombatCollisionResult.PlayerDefeated(enemy, Vec2(0f, DEATH_HOP_VELOCITY_Y))
         }
     }
-
-    // --- Group & Batch Resolution ---
 
     fun resolvePlayerVsEnemies(
         player: PlatformerCombatPlayer,
@@ -289,8 +280,8 @@ class PlatformerCombatSystem(
         context: GameContext?
     ) {
         when {
-            e1.isShellSliding && e1 is KoopaEnemy -> e1.handleEnemyContact(e2, context)
-            e2.isShellSliding && e2 is KoopaEnemy -> e2.handleEnemyContact(e1, context)
+            e1.isShellSliding -> e1.handleEnemyContact(e2, context)
+            e2.isShellSliding -> e2.handleEnemyContact(e1, context)
             e1.isPatrolling && e2.isPatrolling -> {
                 e1.reverseDirection()
                 e2.reverseDirection()
